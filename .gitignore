@@ -8,5 +8,7 @@ __pycache__/
 *.db
 /files/
 /services/amnezia/amnesia_example.py
+/services/amnezia/TestClient*.conf
+/services/domain/tmp.py
 /services/telemt/telemt_example.py
 /migrations/versions/

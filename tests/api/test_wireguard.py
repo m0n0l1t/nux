@@ -1,34 +1,119 @@
+"""Тесты WireGuard. Внешний API (Amnesia) и репозитории замоканы."""
 
-from httpx import AsyncClient
-from db import models
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-pytestmark = pytest.mark.skip(reason="Временно отключено")
+from db.repositories import ServiceRepository, WireGuardRepository
+from services.amnezia.wireguard_models import WireGuardConfig
 
-async def test_create_wireguard_service(client: AsyncClient, db_session):
-    # 1. Регистрация
-    reg_payload = {
-        "username": "wguser",
-        "password": "strongpass",
-        "invite_code": "VALID_INVITE"
+PRIVATE_KEY = "A" * 43 + "="
+PUBLIC_KEY = "B" * 43 + "="
+
+
+def _config() -> str:
+    """Конфиг в том виде, в котором он лежит в `Service.link`."""
+    return (
+        "[Interface]\n"
+        "Address = 10.0.0.2/32\n"
+        f"PrivateKey = {PRIVATE_KEY}\n"
+        "\n"
+        "[Peer]\n"
+        f"PublicKey = {PUBLIC_KEY}\n"
+        "AllowedIPs = 0.0.0.0/0\n"
+        "Endpoint = vpn.example.com:51820\n"
+    )
+
+
+def _service(**overrides):
+    data = {
+        "id": 3,
+        "name": "My WG Server",
+        "expiration_date": datetime.now() + timedelta(days=30, hours=12),
+        "link": _config(),
     }
-    reg_resp = await client.post("/auth/register", json=reg_payload)
-    assert reg_resp.status_code == 200
+    data.update(overrides)
+    return SimpleNamespace(**data)
 
-    # 2. Логин (эндпоинт /auth/token)
-    login_resp = await client.post("/auth/token", json={
-        "username": "wguser",
-        "password": "strongpass"
-    })
-    assert login_resp.status_code == 200
-    token = login_resp.json()["access_token"]
 
-    # 3. Создание WireGuard-услуги
-    headers = {"Authorization": f"Bearer {token}"}
-    service_data = {"name": "My WG Server"}
-    response = await client.post("/wireguard", json=service_data, headers=headers)
+async def test_create_wireguard_service(client, mocker):
+    mocker.patch.object(WireGuardRepository, "create", AsyncMock(return_value=_service()))
+
+    response = await client.post("/wireguard", json={"name": "My WG Server"})
+
     assert response.status_code == 200
     data = response.json()
+    assert data["id"] == 3
     assert data["name"] == "My WG Server"
-    assert "id" in data
-    assert "expiration_date" in data
+    assert data["days_left"] == 30
+    assert data["address"] == "10.0.0.2/32"
+    assert data["public_key"] == PUBLIC_KEY
+
+
+async def test_create_wireguard_service_without_link(client, mocker):
+    mocker.patch.object(
+        WireGuardRepository, "create", AsyncMock(return_value=_service(link=None))
+    )
+
+    response = await client.post("/wireguard", json={"name": "My WG Server"})
+
+    assert response.status_code == 200
+    assert response.json()["address"] is None
+    assert response.json()["public_key"] is None
+
+
+async def test_list_wireguard_services(client, mocker):
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_user",
+        AsyncMock(return_value=[_service(), _service(id=4, name="Second")]),
+    )
+
+    response = await client.get("/wireguard")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 2
+    assert data[1]["name"] == "Second"
+
+
+async def test_download_config(client, mocker):
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=_service()))
+
+    config = MagicMock()
+    config.to_config_str.return_value = "[Interface]\nAddress = 10.0.0.2/32\n"
+    mocker.patch.object(WireGuardConfig, "from_link", return_value=config)
+
+    response = await client.get("/wireguard/3/config")
+
+    assert response.status_code == 200
+    assert "[Interface]" in response.text
+    assert "attachment" in response.headers["content-disposition"]
+
+
+async def test_download_config_not_found(client, mocker):
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=None))
+
+    response = await client.get("/wireguard/999/config")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Service not found"
+
+
+async def test_delete_wireguard_service(client, mocker):
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=_service()))
+    delete_mock = mocker.patch.object(WireGuardRepository, "delete", AsyncMock())
+
+    response = await client.delete("/wireguard/3")
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    delete_mock.assert_awaited_once()
+
+
+async def test_delete_wireguard_not_found(client, mocker):
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=None))
+
+    response = await client.delete("/wireguard/999")
+
+    assert response.status_code == 404

@@ -1,126 +1,82 @@
-import pytest
-from unittest.mock import AsyncMock
-from aiogram.types import Message, Update, User
-from db import models
-from datetime import datetime
+"""Тесты бота. Telegram и БД не используются — всё через моки."""
 
-# Все тесты в этом файле асинхронные
-pytestmark = pytest.mark.asyncio
+from unittest.mock import MagicMock
 
-pytestmark = pytest.mark.skip(reason="Тесты бота требуют доработки для aiogram 3")
+from aiogram.types import InlineKeyboardMarkup
 
-async def test_start_new_user(dispatcher, bot_mock, db_session):
-    """
-    Команда /start для нового пользователя.
-    Ожидается: приветствие и предложение ввести инвайт-код.
-    """
-    # Создаём фейковое сообщение
-    message = AsyncMock(spec=Message)
-    message.text = "/start"
-    message.from_user = User(id=123456, is_bot=False, first_name="Test")
-    message.chat = AsyncMock(id=123456)
-    message.answer = AsyncMock()
+from services.bot import handlers
+from services.bot.handlers import register_all_handlers
+from services.bot.keyboards import get_back_kb, get_main_menu_kb, get_wg_options
 
-    # Передаём update в диспетчер
-    update = Update(update_id=1, message=message)
-    await dispatcher.feed_update(bot_mock, update)
-
-    # Проверяем, что бот вызвал send_message с правильным текстом
-    bot_mock.send_message.assert_awaited_once()
-    call_args = bot_mock.send_message.call_args[1]
-    assert "привет" in call_args["text"].lower() or "инвайт" in call_args["text"].lower()
-    assert "reply_markup" in call_args  # проверяем, что есть клавиатура
+HANDLER_MODULES = [
+    handlers.admin,
+    handlers.balance,
+    handlers.cancel,
+    handlers.chat_member,
+    handlers.instructions,
+    handlers.invites,
+    handlers.menu,
+    handlers.services,
+    handlers.start,
+]
 
 
-async def test_valid_invite_register(dispatcher, bot_mock, db_session):
-    """
-    Регистрация по валидному инвайт-коду.
-    """
-    # 1. Создаём инвайт в БД
-    admin = models.User(username="admin_bot", telegram_registered=False, is_active=True, invite_quota=1, balance_stars=0)
-    db_session.add(admin)
-    await db_session.commit()
-    invite = models.Invite(code="TEST123", creator_user_id=admin.id, created_at=datetime.utcnow())
-    db_session.add(invite)
-    await db_session.commit()
-
-    # 2. Имитируем /start
-    message_start = AsyncMock(spec=Message)
-    message_start.text = "/start"
-    message_start.from_user = User(id=789, is_bot=False, first_name="Tester")
-    message_start.chat = AsyncMock(id=789)
-    update_start = Update(update_id=1, message=message_start)
-    await dispatcher.feed_update(bot_mock, update_start)
-
-    # 3. Имитируем ввод инвайт-кода
-    message_code = AsyncMock(spec=Message)
-    message_code.text = "TEST123"
-    message_code.from_user = User(id=789, is_bot=False, first_name="Tester")
-    message_code.chat = AsyncMock(id=789)
-    update_code = Update(update_id=2, message=message_code)
-    await dispatcher.feed_update(bot_mock, update_code)
-
-    # 4. Проверяем, что в БД появился пользователь с telegram_id=789
-    user = await db_session.execute(
-        models.User.__table__.select().where(models.User.telegram_id == 789)
-    )
-    user = user.scalar_one_or_none()
-    assert user is not None
-    assert user.telegram_registered is True
-    # Проверяем, что баланс пополнен (допустим, стартовый баланс 100)
-    assert user.balance_stars == 100  # или другая сумма
-
-    # 5. Проверяем, что бот отправил приветственное сообщение
-    bot_mock.send_message.assert_awaited()
-    # можно проверить последний вызов
-    last_call = bot_mock.send_message.await_args_list[-1]
-    assert "успешно" in last_call[1]["text"].lower() or "зарегистрирован" in last_call[1]["text"].lower()
+def _callbacks(markup: InlineKeyboardMarkup) -> set[str]:
+    return {
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+        if button.callback_data
+    }
 
 
-async def test_create_nuxguard(dispatcher, bot_mock, db_session):
-    """
-    Создание NuxGuard (WireGuard) через бота.
-    """
-    # 1. Создаём уже зарегистрированного пользователя
-    user = models.User(
-        username="tgbotuser",
-        telegram_id=999,
-        telegram_registered=True,
-        is_active=True,
-        balance_stars=200  # достаточно для создания услуги
-    )
-    db_session.add(user)
-    await db_session.commit()
+def test_register_all_handlers_includes_every_router():
+    dp = MagicMock(spec=["include_router"])
 
-    # 2. Имитируем нажатие кнопки "➕ Создать" (callback)
-    from aiogram.types import CallbackQuery
-    callback = AsyncMock(spec=CallbackQuery)
-    callback.data = "wg_create"
-    callback.from_user = User(id=999, is_bot=False, first_name="TgUser")
-    callback.message = AsyncMock()
-    callback.message.chat = AsyncMock(id=999)
-    callback.message.answer = AsyncMock()
-    update_cb = Update(update_id=1, callback_query=callback)
-    await dispatcher.feed_update(bot_mock, update_cb)
+    register_all_handlers(dp)
 
-    # 3. Бот должен запросить название услуги; имитируем ввод имени
-    message_name = AsyncMock(spec=Message)
-    message_name.text = "Мой сервер"
-    message_name.from_user = User(id=999, is_bot=False, first_name="TgUser")
-    message_name.chat = AsyncMock(id=999)
-    update_name = Update(update_id=2, message=message_name)
-    await dispatcher.feed_update(bot_mock, update_name)
+    assert dp.include_router.call_count == len(HANDLER_MODULES)
 
-    # 4. Проверяем, что услуга создалась в БД
-    from db import models
-    service = await db_session.execute(
-        models.WireGuardService.__table__.select().where(models.WireGuardService.user_id == user.id)
-    )
-    service = service.scalar_one_or_none()
-    assert service is not None
-    assert service.name == "Мой сервер"
-    assert service.is_active is True
 
-    # 5. Бот должен отправить конфиг-файл или сообщение об успехе
-    bot_mock.send_message.assert_awaited()
-    # доп. проверки: отправлен ли документ или текст с конфигом
+def test_each_handler_module_exposes_router():
+    for module in HANDLER_MODULES:
+        assert hasattr(module, "router"), module.__name__
+
+
+def test_main_menu_keyboard_callbacks():
+    markup = get_main_menu_kb(tid=123456)
+
+    assert isinstance(markup, InlineKeyboardMarkup)
+    assert {"balance", "topup", "wg", "instructions", "invites", "create_invite", "tariffs"} <= _callbacks(markup)
+
+
+def test_main_menu_has_no_admin_button_for_regular_user():
+    markup = get_main_menu_kb(tid=123456)
+
+    assert "balance_bot" not in _callbacks(markup)
+
+
+def test_main_menu_adds_admin_button_for_admin(mocker):
+    mocker.patch("services.bot.keyboards.ADMIN_TG", "424242")
+
+    markup = get_main_menu_kb(tid=424242)
+
+    assert "balance_bot" in _callbacks(markup)
+
+
+def test_back_keyboard_default_callback():
+    markup = get_back_kb()
+
+    assert _callbacks(markup) == {"back_to_menu"}
+
+
+def test_back_keyboard_custom_callback():
+    markup = get_back_kb("custom_back")
+
+    assert _callbacks(markup) == {"custom_back"}
+
+
+def test_wg_options_keyboard():
+    markup = get_wg_options()
+
+    assert {"wg_create", "wg_list", "back_to_menu"} == _callbacks(markup)

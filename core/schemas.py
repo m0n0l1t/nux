@@ -55,8 +55,8 @@ class WireGuardResponse(BaseModel):
     name: str
     expiration_date: datetime
     days_left: int
-    address: str
-    public_key: str
+    address: Optional[str] = None
+    public_key: Optional[str] = None
 
 
 class WireGuardListResponse(BaseModel):

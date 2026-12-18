@@ -1,13 +1,27 @@
 from aiogram import Router
-from aiogram.types import Message, CallbackQuery, BufferedInputFile
 from aiogram.fsm.context import FSMContext
-from aiogram.utils.keyboard import InlineKeyboardBuilder, InlineKeyboardMarkup
-from aiogram.types import InlineKeyboardButton
+from aiogram.types import (
+    BufferedInputFile,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from db.repositories import UserRepository, ProxyRepository, ServiceRepository, WireGuardRepository
-from services.amnezia.wireguard_models import WireGuardConfig
+from core.utils import days_left
+from db.repositories import (
+    ProxyRepository,
+    ServiceRepository,
+    UserRepository,
+    WireGuardRepository,
+)
+from services.amnezia.wireguard_models import (
+    WireGuardConfig,
+    parse_connection_info,
+)
+from services.bot.keyboards import get_main_menu_kb, get_wg_options
 from services.bot.states import CreateWGState
-from services.bot.keyboards import get_back_kb, get_main_menu_kb, get_wg_options
 from services.bot.utils.db_helpers import get_db_session, logger
 
 router = Router()
@@ -30,11 +44,11 @@ async def show_proxy(callback: CallbackQuery):
             await ProxyRepository.create(db, user.id, name)
             await show_proxy(callback)
             return
-        days_left = 0
+        days_left_value = days_left(proxy.expiration_date)
         text = (
             f"📡 NuxTunnel\n\n"
             f"📛 Название: {proxy.name}\n"
-            f"⏳ Осталось дней: {days_left}\n"
+            f"⏳ Осталось дней: {days_left_value}\n"
         )
         button = InlineKeyboardButton(text="🚀 Подключить прокси", url=proxy.link)
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]])
@@ -58,12 +72,12 @@ async def list_wg(callback: CallbackQuery):
             await callback.answer()
             return
         for s in services:
-            days_left = 0
+            address, public_key = parse_connection_info(s.link)
             text = (
                 f"🔐 <b>{s.name}</b>\n"
-                f"⏳ Осталось дней: <b>{days_left}</b>\n"
-                f"🌐 Адрес: <code>{s.address}</code>\n"
-                f"🔑 Ключ: <code>{s.public_key}</code>"
+                f"⏳ Осталось дней: <b>{days_left(s.expiration_date)}</b>\n"
+                f"🌐 Адрес: <code>{address}</code>\n"
+                f"🔑 Ключ: <code>{public_key}</code>"
             )
             kb = InlineKeyboardBuilder()
             kb.button(text="📥 Скачать конфиг", callback_data=f"download_{s.id}")
@@ -81,7 +95,7 @@ async def download_config(callback: CallbackQuery):
             await callback.answer("Авторизуйтесь", show_alert=True)
             return
         svc = await ServiceRepository.get_by_id(db, service_id, user.id)
-        if not svc:
+        if not svc or not svc.link:
             await callback.answer("Услуга не найдена", show_alert=True)
             return
         config = WireGuardConfig.from_link(svc.link).to_config_str()

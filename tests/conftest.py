@@ -1,87 +1,102 @@
+"""Общие фикстуры для тестов.
+
+Тесты полностью изолированы от внешнего мира:
+* все обращения к Telemt / Amnesia (WireGuard API) замоканы;
+* Telegram-бот при импорте приложения не запускается;
+* БД заменяется мок-сессией через dependency override;
+* текущий пользователь подменяется фейковым объектом.
+"""
+
+import os
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-pytestmark = pytest.mark.skip(reason="Временно пропускаем все тесты")
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
+# Переменные окружения выставляем ДО импорта приложения: часть модулей
+# падает на импорте, если они не заданы (services/bot/config.py, routers/admin.py).
+os.environ["BOT_TOKEN"] = "test-bot-token"
+os.environ["ADMIN_UUID"] = "test-admin-uuid"
+os.environ.setdefault("POSTGRES_USER", "test")
+os.environ.setdefault("POSTGRES_PASSWORD", "test")
+os.environ.setdefault("POSTGRES_DB", "test")
+
+from httpx import ASGITransport, AsyncClient
+
+from core.auth import get_current_user
+from db.database import get_db
 from main import app
-from db.database import get_db, Base
-from db import models  # Импорт моделей
-from services.telemt.telemt import TelemtClient
 
 
-
-# Тестовая БД — используйте in-memory SQLite
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
-
-
-engine = create_async_engine(TEST_DATABASE_URL, echo=False)
-TestingSessionLocal = sessionmaker(
-    engine, class_=AsyncSession, expire_on_commit=False
-)
-
-async def override_get_db():
-    async with TestingSessionLocal() as session:
-        yield session
-
-app.dependency_overrides[get_db] = override_get_db
-
-
-@pytest.fixture(autouse=True)
-def mock_telemt_client(mocker):
-    """Мокает все вызовы к внешнему Telemt API."""
-    # Мокаем метод get_user (используется в create_proxy_service)
-    mock_get_user = mocker.AsyncMock(return_value={"ok": True, "data": {"id": 1, "username": "test"}})
-    mocker.patch.object(TelemtClient, 'get_user', mock_get_user)
-
-    # Мокаем любые другие запросы, чтобы на всякий случай не ушли наружу
-    mock_request = mocker.AsyncMock(return_value={"ok": True, "data": {}})
-    mocker.patch.object(TelemtClient, '_request', mock_request)
-
-@pytest.fixture(autouse=True)
-async def setup_database():
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    async with TestingSessionLocal() as session:
-        admin = models.User(username="admin", telegram_registered=False, is_active=True, invite_quota=100, balance_stars=0)
-        session.add(admin)
-        await session.commit()
-        invite = models.Invite(code="VALID_INVITE", creator_user_id=admin.id)
-        session.add(invite)
-        await session.commit()
+@pytest.fixture(autouse=True, scope="session")
+def project_cwd():
+    """Приложение использует относительные пути (static/, templates/)."""
+    old_cwd = os.getcwd()
+    os.chdir(PROJECT_ROOT)
     yield
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    os.chdir(old_cwd)
+
+
+def _async_context_mock(**methods) -> MagicMock:
+    """Мок клиента, который можно использовать в `async with`."""
+    client = MagicMock()
+    for name, value in methods.items():
+        setattr(client, name, AsyncMock(return_value=value))
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    return client
+
+
+@pytest.fixture(autouse=True)
+def mock_external_clients(mocker):
+    """Страховка: ни один тест не должен ходить в реальные API."""
+    telemt = _async_context_mock(get_user=None, delete_user=None, create_user=None)
+    amnesia = _async_context_mock(create_client=None, delete_client=None)
+
+    mocker.patch("db.repositories.proxy.TelemtClient", return_value=telemt)
+    mocker.patch("db.repositories.wg.AmnesiaAdminClient", return_value=amnesia)
+    return {"telemt": telemt, "amnesia": amnesia}
 
 
 @pytest.fixture
-async def client():
-    """Асинхронный HTTP-клиент для тестирования FastAPI."""
-    transport = ASGITransport(app=app)  # создаём транспорт
+def fake_user():
+    return SimpleNamespace(id=1, username="tester", is_active=True, balance_stars=10.0)
+
+
+@pytest.fixture
+def db_session():
+    """Мок AsyncSession: commit/execute и т.п. — awaitable."""
+    session = AsyncMock()
+    # `execute` в реальном коде возвращает Result, а не ещё одну корутину.
+    session.execute.return_value = MagicMock()
+    return session
+
+
+@pytest.fixture
+async def client(fake_user, db_session):
+    """HTTP-клиент к приложению с подменёнными БД и текущим пользователем."""
+
+    async def _override_get_db():
+        yield db_session
+
+    async def _override_get_current_user():
+        return fake_user
+
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_user] = _override_get_current_user
+
+    transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
-@pytest.fixture
-async def db_session():
-    async with TestingSessionLocal() as session:
-        yield session
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
-async def auth_headers(client):
-    # Создаём временного пользователя
-    reg_payload = {
-        "username": "temp_user",
-        "password": "temp_pass",
-        "invite_code": "VALID_INVITE"
-    }
-    await client.post("/auth/register", json=reg_payload)
-    login_resp = await client.post("/auth/token", json={"username": "temp_user", "password": "temp_pass"})
-    token = login_resp.json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+def admin_headers():
+    return {"X-Admin-UUID": os.environ["ADMIN_UUID"]}

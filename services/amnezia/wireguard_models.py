@@ -243,3 +243,27 @@ class WireGuardConfig(BaseModel):
         """Сохраняет конфигурацию в файл с расширением .conf."""
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write(self.to_config_str())
+
+
+def parse_connection_info(link: str | None) -> tuple[str | None, str | None]:
+    """Возвращает пару (Address, PublicKey) из ссылки-конфига сервиса.
+
+    `Service` хранит только общую ссылку, поэтому адрес и ключ извлекаются
+    из неё. Разбор не должен ломать выдачу списка услуг — при любой ошибке
+    возвращаются None.
+    """
+    if not link:
+        return None, None
+
+    try:
+        config = WireGuardConfig.from_link(link)
+    except (ValueError, KeyError, IndexError):
+        # Разбор — вспомогательная операция: битый конфиг не должен ронять
+        # выдачу списка услуг.
+        return None, None
+
+    address = config.interface.address
+    if isinstance(address, list):
+        address = ", ".join(address)
+
+    return address, config.peer.public_key
