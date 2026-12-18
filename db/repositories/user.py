@@ -66,26 +66,25 @@ class UserRepository:
         return user
 
     @staticmethod
-    async def link_credentials_to_telegram_user(
+    async def attach_credentials(
         db: AsyncSession,
-        telegram_id: int,
+        user: User,
         username: str,
-        password: str,
-        invite_code: str
+        password: str
     ) -> User | None:
-        """Привязывает логин/пароль к существующему пользователю из Telegram."""
-        user = await UserRepository.get_by_telegram_id(db, telegram_id)
-        if not user or not user.telegram_registered:
-            return None
+        """Устанавливает логин/пароль существующему пользователю.
 
-        # Проверяем, не занят ли username
+        Используется для аккаунтов, заведённых через Telegram-бота: логин и
+        пароль добавляются к той же записи, чтобы в веб-кабинет можно было
+        входить без Telegram. Возвращает None, если логин занят другим
+        пользователем.
+        """
         existing = await UserRepository.get_by_username(db, username)
         if existing and existing.id != user.id:
             return None
 
         user.username = username
         user.hashed_password = hash_password(password)
-        user.invite_code_used = invite_code
         await db.commit()
         await db.refresh(user)
         return user

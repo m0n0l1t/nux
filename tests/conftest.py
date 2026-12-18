@@ -67,7 +67,14 @@ def mock_external_clients(mocker):
 
 @pytest.fixture
 def fake_user():
-    return SimpleNamespace(id=1, username="tester", is_active=True, balance_stars=10.0)
+    return SimpleNamespace(
+        id=1,
+        username="tester",
+        is_active=True,
+        balance_stars=10.0,
+        telegram_id=None,
+        invite_code_used="SOME-CODE",
+    )
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from aiogram import Router
-from aiogram.filters import Command
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -18,6 +18,17 @@ from services.bot.utils.navigation import (
 )
 
 router = Router()
+
+# Текст ошибки для неверного/истёкшего/чужого инвайта
+INVITE_ERROR_TEXT = (
+    "❌ <b>Неверный или истёкший инвайт-код</b>\n\n"
+    "Проверьте правильность и попробуйте снова."
+)
+
+REGISTRATION_ERROR_TEXT = (
+    "❌ <b>Ошибка при регистрации</b>\n\n"
+    "Попробуйте позже или обратитесь к администратору."
+)
 
 
 def registered_screen(
@@ -59,6 +70,87 @@ def _invite_error_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+def _linked_screen(username: str | None, tid: int) -> tuple[str, InlineKeyboardMarkup]:
+    """Результат привязки Telegram к существующему аккаунту сайта."""
+    target = f"аккаунту {username}" if username else "аккаунту сайта"
+    text = (
+        f"🔗 <b>Telegram привязан к {target}!</b>\n\n"
+        f"Теперь на сайт можно входить по логину и паролю, а услугами "
+        f"пользоваться здесь, в боте.\n\n"
+        f"Используйте меню ниже 👇"
+    )
+    return text, get_main_menu_kb(tid)
+
+
+async def _resolve_invite(db, from_user, invite_code: str) -> tuple[str, InlineKeyboardMarkup, bool]:
+    """Обрабатывает код из бота: регистрация нового или привязка Telegram.
+
+    Возвращает `(текст, клавиатура, успешно)`. При `успешно = False` сценарий
+    ввода кода не завершается, чтобы пользователь мог попробовать снова.
+    """
+    try:
+        invite = await InviteRepository.get_by_code(db, invite_code)
+        if not invite or (invite.expires_at and invite.expires_at < datetime.now()):
+            return INVITE_ERROR_TEXT, _invite_error_kb(), False
+
+        # Инвайт уже привязан к аккаунту — связываем Telegram с ним
+        if invite.used_by_user_id:
+            existing_user = await UserRepository.get_by_id(db, invite.used_by_user_id)
+            if not existing_user:
+                return INVITE_ERROR_TEXT, _invite_error_kb(), False
+
+            if existing_user.telegram_id is None:
+                # Нельзя привязать Telegram, который уже занят другим аккаунтом
+                tg_owner = await UserRepository.get_by_telegram_id(db, from_user.id)
+                if tg_owner and tg_owner.id != existing_user.id:
+                    return INVITE_ERROR_TEXT, _invite_error_kb(), False
+                linked = await UserRepository.link_telegram_id(
+                    db, existing_user.id, from_user.id
+                )
+                if not linked:
+                    return INVITE_ERROR_TEXT, _invite_error_kb(), False
+                return (*_linked_screen(existing_user.username, from_user.id), True)
+
+            if existing_user.telegram_id != from_user.id:
+                return INVITE_ERROR_TEXT, _invite_error_kb(), False
+
+            already_text = (
+                f"✅ <b>Вы уже зарегистрированы как {existing_user.username}!</b>\n\n"
+                f"💰 Баланс: <b>{existing_user.balance_stars:.1f} ⭐️</b>\n\n"
+                f"Используйте меню ниже 👇"
+            )
+            return already_text, get_main_menu_kb(from_user.id), True
+
+        existing = await UserRepository.get_by_telegram_id(db, from_user.id)
+        if existing:
+            already_text = (
+                f"✅ <b>Вы уже зарегистрированы!</b>\n\n"
+                f"👤 Пользователь: <b>{existing.username}</b>\n"
+                f"💰 Баланс: <b>{existing.balance_stars:.1f} ⭐️</b>\n\n"
+                f"Теперь используйте меню 👇"
+            )
+            return already_text, get_main_menu_kb(from_user.id), True
+
+        tg_id = from_user.id
+        username = from_user.username or f"user_{tg_id}"
+        user = await UserRepository.create_from_telegram(db, username, tg_id, invite_code)
+        invite.used_by_user_id = user.id
+        invite.used_at = datetime.now()
+        await db.commit()
+        success_text = (
+            f"🎉 <b>Регистрация успешна!</b>\n\n"
+            f"💰 Баланс: <b>{user.balance_stars:.1f} ⭐️</b>\n\n"
+            f"💡 Чтобы входить на сайт без Telegram, зарегистрируйтесь на сайте\n"
+            f"с этим же инвайт-кодом и задайте логин и пароль.\n\n"
+            f"Используйте меню 👇"
+        )
+        return success_text, get_main_menu_kb(from_user.id), True
+    # Ошибка обработки не должна ронять обработчик
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"Invite processing error: {e}")
+        return REGISTRATION_ERROR_TEXT, get_back_kb("back_to_start"), False
+
+
 async def _auto_register_admin(db, message: Message):
     """Автоматически регистрирует администратора по Telegram ID из ADMIN_TG.
     Не требует инвайта. Возвращает созданного пользователя или None при ошибке."""
@@ -83,12 +175,24 @@ async def _auto_register_admin(db, message: Message):
 
 
 @router.message(Command("start"))
-async def cmd_start(message: Message, state: FSMContext):
-    """Главная команда — проверяет авторизацию"""
+async def cmd_start(message: Message, state: FSMContext, command: CommandObject):
+    """Главная команда — проверяет авторизацию.
+
+    Если пришёл deep-link `/start <код>` (например, с кнопки «Привязать
+    Telegram» на сайте), код обрабатывается как инвайт: бот либо регистрирует
+    нового пользователя, либо привязывает Telegram к существующему аккаунту.
+    """
     from_user = message.from_user
     if from_user is None:
         return
+
     async with get_db_session() as db:
+        if command.args:
+            text, markup, _ = await _resolve_invite(db, from_user, command.args.strip())
+            await message.answer(text, parse_mode="HTML", reply_markup=markup)
+            await state.clear()
+            return
+
         user = await UserRepository.get_by_telegram_id(db, from_user.id)
         auto_registered = False
 
@@ -164,92 +268,8 @@ async def process_invite_code(message: Message, state: FSMContext):
     from_user = message.from_user
     if from_user is None or not message.text:
         return
-    invite_code = message.text.strip()
-    async with (get_db_session() as db):
-        invite = await InviteRepository.get_by_code(db, invite_code)
-        if not invite or (invite.expires_at and invite.expires_at < datetime.now()):
-            await show_saved_screen(
-                state,
-                message.bot,
-                "❌ <b>Неверный или истёкший инвайт-код</b>\n\n"
-                "Проверьте правильность и попробуйте снова.",
-                _invite_error_kb(),
-                fallback=message,
-            )
-            return
-
-        if invite.used_by_user_id:
-            existing_user = await UserRepository.get_by_id(db,invite.used_by_user_id)
-            if existing_user:
-                if existing_user.telegram_id is None:
-                    await UserRepository.link_telegram_id(db, invite.used_by_user_id, from_user.id)
-
-                if existing_user.telegram_id != from_user.id:
-                    await show_saved_screen(
-                        state,
-                        message.bot,
-                        "❌ <b>Неверный или истёкший инвайт-код</b>\n\n"
-                        "Проверьте правильность и попробуйте снова.",
-                        _invite_error_kb(),
-                        fallback=message,
-                    )
-                    return
-
-                await show_saved_screen(
-                    state,
-                    message.bot,
-                    f"✅ <b>Вы уже зарегистрированы как {existing_user.username}!</b>\n\n"
-                    f"💰 Баланс: <b>{existing_user.balance_stars:.1f} ⭐️</b>\n\n"
-                    f"Используйте меню ниже 👇",
-                    get_main_menu_kb(from_user.id),
-                    fallback=message,
-                )
-                await state.clear()
-                return
-
-        existing = await UserRepository.get_by_telegram_id(db, from_user.id)
-        if existing:
-            await show_saved_screen(
-                state,
-                message.bot,
-                f"✅ <b>Вы уже зарегистрированы!</b>\n\n"
-                f"👤 Пользователь: <b>{existing.username}</b>\n"
-                f"💰 Баланс: <b>{existing.balance_stars:.1f} ⭐️</b>\n\n"
-                f"Теперь используйте меню 👇",
-                get_main_menu_kb(from_user.id),
-                fallback=message,
-            )
-            await state.clear()
-            return
-
-        try:
-            tg_id = from_user.id
-            username = from_user.username or f'user_{tg_id}'
-            user = await UserRepository.create_from_telegram(db, username,
-                                                        tg_id, invite_code)
-            invite.used_by_user_id = user.id
-            invite.used_at = datetime.now()
-            await db.commit()
-            await show_saved_screen(
-                state,
-                message.bot,
-                f"🎉 <b>Регистрация успешна!</b>\n\n"                
-                f"💰 Баланс: <b>{user.balance_stars:.1f} ⭐️</b>\n\n"
-                f"💡 Теперь вы можете зарегистрироваться на сайте с этим же инвайт-кодом,\n"
-                f"чтобы установить логин и пароль.\n\n"
-                f"Используйте меню 👇",
-                get_main_menu_kb(from_user.id),
-                fallback=message,
-            )
-        # Ошибка регистрации не должна ронять обработчик
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Registration error: {e}")
-            await show_saved_screen(
-                state,
-                message.bot,
-                "❌ <b>Ошибка при регистрации</b>\n\n"
-                "Попробуйте позже или обратитесь к администратору.",
-                get_back_kb("back_to_start"),
-                fallback=message,
-            )
+    async with get_db_session() as db:
+        text, markup, success = await _resolve_invite(db, from_user, message.text.strip())
+    await show_saved_screen(state, message.bot, text, markup, fallback=message)
+    if success:
         await state.clear()

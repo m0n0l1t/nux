@@ -1,5 +1,4 @@
 import asyncio
-import os
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -9,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from core.config import BOT_USERNAME
 from core.logger import logger
 from db.database import AsyncSessionLocal, ensure_expiry_notified_column, init_db
 from db.init_servers import init_servers
@@ -18,6 +18,7 @@ from routers import (
     billing_router,
     invites_router,
     proxy_router,
+    telegram_router,
     wireguard_router,
 )
 from services.bot.bot import init_bot
@@ -90,6 +91,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Подключаем роутеры
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+app.include_router(telegram_router, tags=["Telegram"])
 app.include_router(proxy_router, tags=["Proxy"])
 app.include_router(wireguard_router, tags=["WireGuard"])
 app.include_router(invites_router, tags=["Invites"])
@@ -109,5 +111,4 @@ async def root():
 @app.get("/config/bot")
 async def get_bot_config():
     """Возвращает конфиг для фронтенда (username бота)"""
-    bot_username = os.getenv("BOT_USERNAME", "your_bot")
-    return {"bot_username": bot_username}
+    return {"bot_username": BOT_USERNAME}

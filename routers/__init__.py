@@ -3,6 +3,7 @@ from .auth import router as auth_router
 from .billing import router as billing_router
 from .invites import router as invites_router
 from .proxy import router as proxy_router
+from .telegram import router as telegram_router
 from .wireguard import router as wireguard_router
 
 __all__ = [
@@ -11,5 +12,6 @@ __all__ = [
     "billing_router",
     "invites_router",
     "proxy_router",
+    "telegram_router",
     "wireguard_router",
 ]

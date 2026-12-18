@@ -26,6 +26,7 @@ async def test_register_expired_invite(client, mocker):
     expired = SimpleNamespace(
         code="SOME-CODE",
         expires_at=datetime.now() - timedelta(days=1),
+        used_by_user_id=None,
     )
     mocker.patch.object(InviteRepository, "get_by_code", AsyncMock(return_value=expired))
 
@@ -36,7 +37,7 @@ async def test_register_expired_invite(client, mocker):
 
 
 async def test_register_username_taken(client, mocker):
-    invite = SimpleNamespace(code="SOME-CODE", expires_at=None)
+    invite = SimpleNamespace(code="SOME-CODE", expires_at=None, used_by_user_id=None)
     mocker.patch.object(InviteRepository, "get_by_code", AsyncMock(return_value=invite))
     mocker.patch.object(
         UserRepository,
@@ -64,6 +65,51 @@ async def test_register_success(client, mocker):
 
     assert response.status_code == 200
     assert response.json() == {"message": "Registered", "user_id": 42}
+
+
+async def test_register_used_invite_attaches_credentials(client, mocker):
+    """Аккаунт из бота без пароля: регистрация на сайте добавляет логин/пароль."""
+    invite = SimpleNamespace(code="SOME-CODE", expires_at=None, used_by_user_id=7)
+    bot_user = SimpleNamespace(id=7, username="botuser", hashed_password="")
+    mocker.patch.object(InviteRepository, "get_by_code", AsyncMock(return_value=invite))
+    mocker.patch.object(UserRepository, "get_by_id", AsyncMock(return_value=bot_user))
+    attach = mocker.patch.object(
+        UserRepository, "attach_credentials", AsyncMock(return_value=bot_user)
+    )
+
+    response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
+
+    assert response.status_code == 200
+    assert response.json() == {"message": "Credentials linked", "user_id": 7}
+    attach.assert_awaited_once()
+
+
+async def test_register_used_invite_with_password_rejected(client, mocker):
+    """Повторная регистрация по использованному инвайту с паролем — ошибка."""
+    invite = SimpleNamespace(code="SOME-CODE", expires_at=None, used_by_user_id=7)
+    bot_user = SimpleNamespace(id=7, username="botuser", hashed_password="bcrypt-hash")
+    mocker.patch.object(InviteRepository, "get_by_code", AsyncMock(return_value=invite))
+    mocker.patch.object(UserRepository, "get_by_id", AsyncMock(return_value=bot_user))
+    attach = mocker.patch.object(UserRepository, "attach_credentials", AsyncMock())
+
+    response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Account already has credentials. Please log in."
+    attach.assert_not_awaited()
+
+
+async def test_register_used_invite_username_taken(client, mocker):
+    invite = SimpleNamespace(code="SOME-CODE", expires_at=None, used_by_user_id=7)
+    bot_user = SimpleNamespace(id=7, username="botuser", hashed_password="")
+    mocker.patch.object(InviteRepository, "get_by_code", AsyncMock(return_value=invite))
+    mocker.patch.object(UserRepository, "get_by_id", AsyncMock(return_value=bot_user))
+    mocker.patch.object(UserRepository, "attach_credentials", AsyncMock(return_value=None))
+
+    response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Username exists"
 
 
 async def test_login_invalid_credentials(client, mocker):

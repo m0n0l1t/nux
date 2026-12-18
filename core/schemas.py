@@ -20,9 +20,16 @@ class TelegramRegisterRequest(BaseModel):
 
 
 class LinkCredentialsRequest(BaseModel):
-    invite_code: str = Field(..., min_length=1, description="Invite code (тот же, что использовался в боте)")
+    invite_code: str = Field(..., min_length=1, description="Инвайт-код, с которым аккаунт зарегистрирован в боте")
     username: str = Field(..., min_length=3, max_length=100, description="Username")
     password: str = Field(..., min_length=6, description="Password")
+
+
+class TelegramConnectResponse(BaseModel):
+    """Код и deep-link для привязки Telegram к аккаунту сайта."""
+    code: str
+    bot_username: str
+    deep_link: str
 
 
 class TokenResponse(BaseModel):

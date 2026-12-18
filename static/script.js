@@ -196,7 +196,7 @@ async function register() {
     document.getElementById('registerError').textContent = '';
     
     try {
-        await apiCall('/auth/register', {
+        const result = await apiCall('/auth/register', {
             method: 'POST',
             body: JSON.stringify({
                 invite_code: inviteCode,
@@ -205,7 +205,11 @@ async function register() {
             })
         });
         
-        alert('✅ Регистрация успешна! Теперь войдите.');
+        if (result && result.message === 'Credentials linked') {
+            alert('✅ Логин и пароль привязаны к вашему аккаунту. Теперь войдите.');
+        } else {
+            alert('✅ Регистрация успешна! Теперь войдите.');
+        }
         closeModal('registerModal');
         showLoginModal();
         
@@ -242,6 +246,14 @@ async function generateTelegramCode() {
         const result = await apiCall('/telegram/connect', { method: 'POST' });
         document.getElementById('telegramCode').textContent = result.code;
         document.getElementById('telegramCodeResult').classList.remove('hidden');
+        // Ссылка открывает бота с /start <код> — привязка произойдёт сама
+        if (result.deep_link) {
+            const link = document.getElementById('telegramBotLink');
+            if (link) {
+                link.href = result.deep_link;
+                link.textContent = `Открыть бота @${result.bot_username} и привязать`;
+            }
+        }
     } catch (err) {
         document.getElementById('telegramError').textContent = err.message;
     } finally {

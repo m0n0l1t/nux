@@ -1,6 +1,7 @@
 """Тесты авторегистрации администратора по Telegram ID из ADMIN_TG."""
 
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -16,6 +17,11 @@ def _async_ctx(value):
     ctx.__aenter__ = AsyncMock(return_value=value)
     ctx.__aexit__ = AsyncMock(return_value=False)
     return ctx
+
+
+def _command(args: str | None = None) -> SimpleNamespace:
+    """Мок CommandObject: обычный /start без аргументов."""
+    return SimpleNamespace(args=args)
 
 
 @pytest.mark.parametrize(
@@ -125,7 +131,7 @@ async def test_cmd_start_auto_registers_admin(mocker):
         AsyncMock(return_value=admin),
     )
 
-    await start_module.cmd_start(message, state)
+    await start_module.cmd_start(message, state, _command())
 
     create.assert_awaited_once()
     message.answer.assert_awaited_once()
@@ -155,7 +161,7 @@ async def test_cmd_start_shows_invite_prompt_for_regular_user(mocker):
         AsyncMock(return_value=MagicMock()),
     )
 
-    await start_module.cmd_start(message, state)
+    await start_module.cmd_start(message, state, _command())
 
     create.assert_not_awaited()
     message.answer.assert_awaited_once()

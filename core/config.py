@@ -78,8 +78,9 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 дней
 # Домен
 DOMAIN_NAME = os.getenv("DOMAIN_NAME")
 
-# Токен бота (может использоваться в bot.py)
+# Токен и username бота (username нужен для deep-link привязки Telegram)
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "your_bot")
 
 # ========== ТАРИФЫ И ЦЕНЫ ==========
 # Цена WireGuard в звёздах за месяц

@@ -289,3 +289,68 @@ async def test_wg_create_error_is_html_escaped(mocker):
     text = edit.await_args.args[0]
     assert "<class" not in text
     assert "&lt;class" in text
+
+
+# ---- Привязка Telegram к аккаунту сайта ----
+
+async def test_start_payload_links_telegram_to_web_account(mocker):
+    """Deep-link /start <инвайт> привязывает Telegram к веб-аккаунту."""
+    start_module = handlers.start
+    invite = SimpleNamespace(code="CODE", used_by_user_id=5, expires_at=None)
+    mocker.patch.object(
+        start_module.InviteRepository, "get_by_code", AsyncMock(return_value=invite)
+    )
+    web_user = SimpleNamespace(id=5, username="web", balance_stars=3.0, telegram_id=None)
+    mocker.patch.object(
+        start_module.UserRepository, "get_by_id", AsyncMock(return_value=web_user)
+    )
+    mocker.patch.object(
+        start_module.UserRepository, "get_by_telegram_id", AsyncMock(return_value=None)
+    )
+    link = mocker.patch.object(
+        start_module.UserRepository, "link_telegram_id", AsyncMock(return_value=True)
+    )
+
+    text, markup, ok = await start_module._resolve_invite(
+        AsyncMock(), SimpleNamespace(id=99, username="tg"), "CODE"
+    )
+
+    assert ok is True
+    assert "web" in text
+    assert isinstance(markup, InlineKeyboardMarkup)
+    link.assert_awaited_once()
+
+
+async def test_start_payload_rejects_foreign_telegram_account(mocker):
+    """Инвайт уже привязан к другому Telegram — не пускаем."""
+    start_module = handlers.start
+    invite = SimpleNamespace(code="CODE", used_by_user_id=5, expires_at=None)
+    mocker.patch.object(
+        start_module.InviteRepository, "get_by_code", AsyncMock(return_value=invite)
+    )
+    web_user = SimpleNamespace(id=5, username="web", balance_stars=3.0, telegram_id=777)
+    mocker.patch.object(
+        start_module.UserRepository, "get_by_id", AsyncMock(return_value=web_user)
+    )
+    link = mocker.patch.object(start_module.UserRepository, "link_telegram_id", AsyncMock())
+
+    _text, _markup, ok = await start_module._resolve_invite(
+        AsyncMock(), SimpleNamespace(id=99, username="tg"), "CODE"
+    )
+
+    assert ok is False
+    link.assert_not_awaited()
+
+
+async def test_start_payload_invalid_invite(mocker):
+    start_module = handlers.start
+    mocker.patch.object(
+        start_module.InviteRepository, "get_by_code", AsyncMock(return_value=None)
+    )
+
+    text, _markup, ok = await start_module._resolve_invite(
+        AsyncMock(), SimpleNamespace(id=99, username="tg"), "BAD"
+    )
+
+    assert ok is False
+    assert "инвайт" in text.lower()
