@@ -1,11 +1,17 @@
 """Тесты бота. Telegram и БД не используются — всё через моки."""
 
-from unittest.mock import MagicMock
+from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, Message
 
 from services.bot import handlers
+from services.bot.handlers import balance as balance_module
+from services.bot.handlers import invites as invites_module
 from services.bot.handlers import register_all_handlers
+from services.bot.handlers.balance import get_service_actions_kb
+from services.bot.handlers.menu import main_menu_text
 from services.bot.keyboards import get_back_kb, get_main_menu_kb, get_wg_options
 
 HANDLER_MODULES = [
@@ -80,3 +86,113 @@ def test_wg_options_keyboard():
     markup = get_wg_options()
 
     assert {"wg_create", "wg_list", "back_to_menu"} == _callbacks(markup)
+
+
+def test_service_actions_keyboard_uses_renew_only():
+    """Кнопка активации ведёт на продление — отдельного callback нет."""
+    markup = get_service_actions_kb(service_id=7, is_active=False)
+
+    assert _callbacks(markup) == {
+        "renew_service_7",
+        "delete_service_7",
+        "my_services",
+    }
+
+
+def test_main_menu_text_contains_user_and_balance():
+    user = SimpleNamespace(username="nux", balance_stars=4.0)
+
+    text = main_menu_text(user)
+
+    assert "nux" in text
+    assert "4.0" in text
+
+
+# ---- Меню зациклены: списки редактируют сообщение, а не шлют новые ----
+
+def _async_ctx(value):
+    """Мок async-контекстного менеджера (для get_db_session)."""
+    ctx = MagicMock()
+    ctx.__aenter__ = AsyncMock(return_value=value)
+    ctx.__aexit__ = AsyncMock(return_value=False)
+    return ctx
+
+
+def _callback() -> MagicMock:
+    callback = MagicMock()
+    callback.message = Message.model_construct(message_id=10)
+    callback.from_user = MagicMock(id=1)
+    callback.answer = AsyncMock()
+    callback.data = "list"
+    return callback
+
+
+def _service(service_id: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=service_id,
+        name=f"svc-{service_id}",
+        service_type="wireguard",
+        link="vpn://config",
+        server_ip=None,
+        is_active=True,
+        expiration_date=datetime(2026, 1, 1),
+        created_at=datetime(2025, 12, 1),
+    )
+
+
+async def test_services_list_edits_message(mocker):
+    mocker.patch.object(Message, "edit_text", AsyncMock())
+    answer = mocker.patch.object(Message, "answer", AsyncMock())
+    mocker.patch.object(balance_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        balance_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1)),
+    )
+    mocker.patch.object(
+        balance_module.ServiceRepository,
+        "get_by_user",
+        AsyncMock(return_value=[_service(1)]),
+    )
+
+    assert await balance_module._render_services(_callback(), 0) is True
+    answer.assert_not_awaited()
+
+
+async def test_services_list_has_pagination_for_many_items(mocker):
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    mocker.patch.object(balance_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        balance_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1)),
+    )
+    mocker.patch.object(
+        balance_module.ServiceRepository,
+        "get_by_user",
+        AsyncMock(return_value=[_service(i) for i in range(1, 8)]),
+    )
+
+    await balance_module._render_services(_callback(), 0)
+
+    markup = edit.await_args.kwargs["reply_markup"]
+    assert f"{balance_module.SERVICES_PREFIX}_1" in _callbacks(markup)
+
+
+async def test_invites_list_edits_message(mocker):
+    mocker.patch.object(Message, "edit_text", AsyncMock())
+    answer = mocker.patch.object(Message, "answer", AsyncMock())
+    mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        invites_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1)),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository,
+        "get_by_creator",
+        AsyncMock(return_value=[]),
+    )
+
+    assert await invites_module._render_invites(_callback(), 0) is True
+    answer.assert_not_awaited()

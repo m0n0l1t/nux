@@ -34,4 +34,5 @@ def get_wg_options() -> InlineKeyboardMarkup:
     kb.button(text="➕ Создать новый конфиг", callback_data="wg_create")
     kb.button(text="🔐 Список существующих", callback_data="wg_list")
     kb.button(text="🔙 Назад в меню", callback_data="back_to_menu")
+    kb.adjust(1)
     return kb.as_markup()

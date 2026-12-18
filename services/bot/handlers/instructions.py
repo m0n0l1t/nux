@@ -3,8 +3,10 @@ from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from services.bot.keyboards import get_back_kb
+from services.bot.utils.navigation import show_screen
 
 router = Router()
+
 
 @router.callback_query(lambda c: c.data == "instructions")
 async def show_instructions(callback: CallbackQuery):
@@ -17,12 +19,13 @@ async def show_instructions(callback: CallbackQuery):
     kb.button(text="⭐️ Оплата", callback_data="help_payment")
     kb.button(text="🔙 Назад", callback_data="back_to_menu")
     kb.adjust(2)
-    await callback.message.edit_text(
+    await show_screen(
+        callback,
         "📖 <b>Инструкции</b>\n\nВыберите тему:",
-        parse_mode="HTML",
-        reply_markup=kb.as_markup()
+        kb.as_markup(),
     )
     await callback.answer()
+
 
 @router.callback_query(lambda c: c.data == "help_tunnel")
 async def help_tunnel(callback: CallbackQuery):
@@ -44,8 +47,9 @@ async def help_tunnel(callback: CallbackQuery):
         "✅ При регистрации — 7 дней бесплатно\n"
         "❌ Без NuxGuard прокси отключается"
     )
-    await callback.message.answer(text, parse_mode="HTML", reply_markup=get_back_kb("instructions"))
+    await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()
+
 
 @router.callback_query(lambda c: c.data == "help_guard")
 async def help_guard(callback: CallbackQuery):
@@ -67,8 +71,9 @@ async def help_guard(callback: CallbackQuery):
         "✅ Безлимитный трафик\n"
         "✅ Автопродление при наличии баланса"
     )
-    await callback.message.answer(text, parse_mode="HTML", reply_markup=get_back_kb("instructions"))
+    await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()
+
 
 @router.callback_query(lambda c: c.data == "help_payment")
 async def help_payment(callback: CallbackQuery):
@@ -89,5 +94,5 @@ async def help_payment(callback: CallbackQuery):
         "🔐 NuxGuard: 3 ⭐️/мес\n"
         "📡 NuxTunnel: бесплатно (при NuxGuard)"
     )
-    await callback.message.answer(text, parse_mode="HTML", reply_markup=get_back_kb("instructions"))
+    await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()

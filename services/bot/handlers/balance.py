@@ -1,7 +1,13 @@
 import logging
 
 from aiogram import Router
-from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    LabeledPrice,
+    Message,
+    PreCheckoutQuery,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from core.config import WIREGUARD_PRICE_STARS  # цена за месяц
@@ -13,30 +19,83 @@ from db.repositories import (
 )
 from services.bot.keyboards import get_main_menu_kb
 from services.bot.utils.db_helpers import get_db_session
+from services.bot.utils.navigation import (
+    page_from_callback,
+    paginate,
+    pagination_row,
+    show_screen,
+)
 
 router = Router()
 logger = logging.getLogger(__name__)
 
-# ---- Вспомогательные функции клавиатур ----
-def get_services_kb(user_id: int):
-    """Клавиатура для раздела 'Мои сервисы'"""
-    kb = InlineKeyboardBuilder()
-    kb.button(text="🔄 Обновить список", callback_data="refresh_services")
-    kb.button(text="🔙 Назад", callback_data="back_to_menu")
-    kb.adjust(1)
-    return kb.as_markup()
+# Префикс пагинации списка услуг
+SERVICES_PREFIX = "my_services_page"
 
+# ---- Вспомогательные функции клавиатур ----
 def get_service_actions_kb(service_id: int, is_active: bool):
-    """Клавиатура для управления конкретным сервисом"""
+    """Клавиатура для управления конкретным сервисом.
+
+    Продление реактивирует услугу, поэтому для неактивной услуги
+    кнопка называется «Активировать».
+    """
     kb = InlineKeyboardBuilder()
-    if is_active:
-        kb.button(text="⏳ Продлить на 30 дней", callback_data=f"renew_service_{service_id}")
-        kb.button(text="🗑 Удалить", callback_data=f"delete_service_{service_id}")
-    else:
-        kb.button(text="🔄 Активировать", callback_data=f"activate_service_{service_id}")
+    label = "⏳ Продлить на 30 дней" if is_active else "🔄 Активировать (30 дней)"
+    kb.button(text=label, callback_data=f"renew_service_{service_id}")
+    kb.button(text="🗑 Удалить", callback_data=f"delete_service_{service_id}")
     kb.button(text="🔙 Назад к сервисам", callback_data="my_services")
     kb.adjust(1)
     return kb.as_markup()
+
+
+async def _render_services(callback: CallbackQuery, page: int) -> bool:
+    """Единый экран со списком услуг пользователя и пагинацией.
+
+    Возвращает False, если пользователь не авторизован (ответ уже отправлен).
+    """
+    async with get_db_session() as db:
+        user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
+        if not user:
+            await callback.answer("Авторизуйтесь через /start", show_alert=True)
+            return False
+        services = await ServiceRepository.get_by_user(db, user.id)
+
+    if not services:
+        kb = InlineKeyboardBuilder()
+        kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
+        await show_screen(
+            callback,
+            "📋 <b>Ваши услуги</b>\n\n"
+            "У вас пока нет услуг. Пополните баланс и создайте новую услугу в главном меню.",
+            kb.as_markup(),
+        )
+        return True
+
+    page_services, page, total_pages = paginate(services, page)
+    kb = InlineKeyboardBuilder()
+    for srv in page_services:
+        status_icon = "✅" if srv.is_active else "⛔️"
+        name = srv.name or f"{srv.service_type} #{srv.id}"
+        expires = srv.expiration_date.strftime("%d.%m.%Y") if srv.expiration_date else "—"
+        kb.button(
+            text=f"{status_icon} {name} (до {expires})",
+            callback_data=f"service_detail_{srv.id}",
+        )
+    kb.adjust(1)
+
+    pager = pagination_row(SERVICES_PREFIX, page, total_pages)
+    if pager:
+        kb.row(*pager)
+    kb.row(InlineKeyboardButton(text="🔄 Обновить", callback_data="refresh_services"))
+    kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
+
+    text = f"📋 <b>Ваши услуги</b>\n\nВсего услуг: <b>{len(services)}</b>"
+    if total_pages > 1:
+        text += f"\nСтраница {page + 1}/{total_pages}"
+    text += "\n\nВыберите услугу для управления:"
+    await show_screen(callback, text, kb.as_markup())
+    return True
+
 
 # ---- Обработчики ----
 @router.callback_query(lambda c: c.data == "balance")
@@ -68,55 +127,31 @@ async def show_balance(callback: CallbackQuery):
         kb.button(text="📋 Мои услуги", callback_data="my_services")
         kb.button(text="🔙 Назад", callback_data="back_to_menu")
         kb.adjust(1)
-        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb.as_markup())
+        await show_screen(callback, text, kb.as_markup())
     await callback.answer()
+
 
 @router.callback_query(lambda c: c.data == "my_services")
 async def show_services(callback: CallbackQuery):
-    if not isinstance(callback.message, Message):
+    if await _render_services(callback, 0):
+        await callback.answer()
+
+
+@router.callback_query(lambda c: c.data and c.data.startswith(f"{SERVICES_PREFIX}_"))
+async def services_page(callback: CallbackQuery):
+    if not callback.data:
         await callback.answer()
         return
-    async with get_db_session() as db:
-        user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
-        if not user:
-            await callback.answer("Авторизуйтесь через /start", show_alert=True)
-            return
+    if await _render_services(callback, page_from_callback(callback.data)):
+        await callback.answer()
 
-        services = await ServiceRepository.get_by_user(db, user.id)
-        if not services:
-            text = "У вас пока нет активных услуг. Пополните баланс и создайте новую услугу в главном меню."
-            kb = InlineKeyboardBuilder()
-            kb.button(text="🔙 Назад", callback_data="back_to_menu")
-            await callback.message.edit_text(text, reply_markup=kb.as_markup())
-            await callback.answer()
-            return
 
-        # Формируем список с кнопками на каждый сервис
-        kb = InlineKeyboardBuilder()
-        for srv in services:
-            status_icon = "✅" if srv.is_active else "⛔️"
-            name = srv.name or f"{srv.service_type} #{srv.id}"
-            expires = srv.expiration_date.strftime("%d.%m.%Y") if srv.expiration_date else "—"
-            kb.button(
-                text=f"{status_icon} {name} (до {expires})",
-                callback_data=f"service_detail_{srv.id}"
-            )
-        kb.button(text="🔄 Обновить", callback_data="refresh_services")
-        kb.button(text="🔙 Назад", callback_data="back_to_menu")
-        kb.adjust(1)
-        await callback.message.edit_text(
-            "📋 <b>Ваши услуги</b>\n\nВыберите услугу для управления:",
-            parse_mode="HTML",
-            reply_markup=kb.as_markup()
-        )
-    await callback.answer()
-
-@router.callback_query(lambda c: c.data.startswith("service_detail_"))
+@router.callback_query(lambda c: c.data and c.data.startswith("service_detail_"))
 async def service_detail(callback: CallbackQuery):
     if not isinstance(callback.message, Message) or not callback.data:
         await callback.answer()
         return
-    service_id = int(callback.data.split("_")[2])
+    service_id = page_from_callback(callback.data)
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -149,19 +184,20 @@ async def service_detail(callback: CallbackQuery):
             f"Ссылка: {service.link or '—'}"
         )
 
-        await callback.message.edit_text(
+        await show_screen(
+            callback,
             text,
-            parse_mode="HTML",
-            reply_markup=get_service_actions_kb(service.id, service.is_active)
+            get_service_actions_kb(service.id, service.is_active),
         )
     await callback.answer()
 
-@router.callback_query(lambda c: c.data.startswith("renew_service_"))
+
+@router.callback_query(lambda c: c.data and c.data.startswith("renew_service_"))
 async def renew_service(callback: CallbackQuery):
     if not isinstance(callback.message, Message) or not callback.data:
         await callback.answer()
         return
-    service_id = int(callback.data.split("_")[2])
+    service_id = page_from_callback(callback.data)
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -191,21 +227,22 @@ async def renew_service(callback: CallbackQuery):
         await db.refresh(user)
         await db.refresh(service)
 
-        await callback.message.edit_text(
+        await show_screen(
+            callback,
             f"✅ <b>Услуга продлена!</b>\n\n"
             f"Новая дата окончания: {service.expiration_date.strftime('%d.%m.%Y %H:%M')}\n"
             f"Остаток баланса: {user.balance_stars:.1f} ⭐️",
-            parse_mode="HTML",
-            reply_markup=get_service_actions_kb(service.id, True)
+            get_service_actions_kb(service.id, True),
         )
     await callback.answer()
 
-@router.callback_query(lambda c: c.data.startswith("delete_service_"))
+
+@router.callback_query(lambda c: c.data and c.data.startswith("delete_service_"))
 async def delete_service(callback: CallbackQuery):
     if not isinstance(callback.message, Message) or not callback.data:
         await callback.answer()
         return
-    service_id = int(callback.data.split("_")[2])
+    service_id = page_from_callback(callback.data)
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -225,18 +262,16 @@ async def delete_service(callback: CallbackQuery):
             await callback.answer("❌ Ошибка удаления услуги", show_alert=True)
             return
 
-        # Возвращаемся к списку услуг
-        await callback.message.answer(
-            "✅ Услуга удалена.",
-            reply_markup=get_main_menu_kb(user.telegram_id or callback.from_user.id),
-        )
-        # Перенаправляем на my_services (обновлённый список)
-        await show_services(callback)
-    await callback.answer()
+    # Возвращаемся к обновлённому списку услуг в том же сообщении
+    await callback.answer("✅ Услуга удалена")
+    await _render_services(callback, 0)
+
 
 @router.callback_query(lambda c: c.data == "refresh_services")
 async def refresh_services(callback: CallbackQuery):
-    await show_services(callback)
+    if await _render_services(callback, 0):
+        await callback.answer("🔄 Список обновлён")
+
 
 @router.callback_query(lambda c: c.data == "tariffs")
 async def show_tariffs(callback: CallbackQuery):
@@ -259,8 +294,9 @@ async def show_tariffs(callback: CallbackQuery):
     kb.button(text="⭐️ Пополнить баланс", callback_data="topup")
     kb.button(text="🔙 Назад", callback_data="back_to_menu")
     kb.adjust(1)
-    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb.as_markup())
+    await show_screen(callback, text, kb.as_markup())
     await callback.answer()
+
 
 @router.callback_query(lambda c: c.data == "topup")
 async def topup_prompt(callback: CallbackQuery):
@@ -274,12 +310,13 @@ async def topup_prompt(callback: CallbackQuery):
     kb.button(text="⭐️ 30 звезд (10 услуг)", callback_data="topup_30")
     kb.button(text="🔙 Назад", callback_data="back_to_menu")
     kb.adjust(2)
-    await callback.message.edit_text(
+    await show_screen(
+        callback,
         "⭐️ <b>Пополнение баланса</b>\n\nВыберите количество звёзд:",
-        parse_mode="HTML",
-        reply_markup=kb.as_markup()
+        kb.as_markup(),
     )
     await callback.answer()
+
 
 @router.callback_query(lambda c: c.data.startswith("topup_") and c.data != "topup")
 async def topup_invoice(callback: CallbackQuery, bot):
@@ -303,9 +340,11 @@ async def topup_invoice(callback: CallbackQuery, bot):
         await callback.answer("❌ Ошибка создания инвойса", show_alert=True)
     await callback.answer()
 
+
 @router.pre_checkout_query()
 async def on_pre_checkout_query(pre_checkout_q: PreCheckoutQuery):
     await pre_checkout_q.answer(ok=True)
+
 
 @router.message(lambda m: m.successful_payment is not None)
 async def on_successful_payment(message: Message):
