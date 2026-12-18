@@ -59,7 +59,7 @@ def test_main_menu_keyboard_callbacks():
 def test_main_menu_has_no_admin_button_for_regular_user():
     markup = get_main_menu_kb(tid=123456)
 
-    assert "balance_bot" not in _callbacks(markup)
+    assert "admin_panel" not in _callbacks(markup)
 
 
 def test_main_menu_adds_admin_button_for_admin(mocker):
@@ -67,7 +67,7 @@ def test_main_menu_adds_admin_button_for_admin(mocker):
 
     markup = get_main_menu_kb(tid=424242)
 
-    assert "balance_bot" in _callbacks(markup)
+    assert "admin_panel" in _callbacks(markup)
 
 
 def test_back_keyboard_default_callback():

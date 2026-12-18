@@ -34,6 +34,38 @@ class ServiceRepository:
         return list(result.scalars().all())
 
     @staticmethod
+    async def get_by_id_with_user(db: AsyncSession, service_id: int) -> Service | None:
+        """Сервис вместе с владельцем — для админских экранов бота.
+
+        Владелец загружается сразу (`selectinload`): в async-сессии ленивая
+        подгрузка связи упадёт с `MissingGreenlet`.
+        """
+        result = await db.execute(
+            select(Service)
+            .options(selectinload(Service.user))
+            .where(Service.id == service_id)
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    async def get_all_with_users(
+        db: AsyncSession, service_type: str | None = None
+    ) -> list[Service]:
+        """Все сервисы всех пользователей, новые сверху.
+
+        Нужен админскому разделу бота, чтобы показать и почистить конфиги.
+        """
+        query = (
+            select(Service)
+            .options(selectinload(Service.user))
+            .order_by(Service.created_at.desc(), Service.id.desc())
+        )
+        if service_type:
+            query = query.where(Service.service_type == service_type)
+        result = await db.execute(query)
+        return list(result.scalars().all())
+
+    @staticmethod
     async def get_by_telegram_id(db: AsyncSession, telegram_id: int, service_type: str) -> list[Service]:
         """Получить все сервисы пользователя по telegram_id."""
         result = await db.execute(

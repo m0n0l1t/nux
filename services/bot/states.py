@@ -8,3 +8,7 @@ class AuthState(StatesGroup):
 
 class ConnectState(StatesGroup):
     waiting_for_code = State()
+
+class AdminState(StatesGroup):
+    # Ввод пользователя, к которому привязывают бесхозный конфиг
+    waiting_user = State()

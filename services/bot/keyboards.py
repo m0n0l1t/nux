@@ -9,7 +9,7 @@ def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
 
     if str(tid) == ADMIN_TG:
-        kb.button(text="💰 Баланс бота", callback_data="balance_bot")
+        kb.button(text="🛠 Админка", callback_data="admin_panel")
 
     kb.button(text="💰 Баланс", callback_data="balance")
     kb.button(text="⭐️ Пополнить", callback_data="topup")

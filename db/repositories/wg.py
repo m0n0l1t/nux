@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import AMNESIA_API_KEY, AMNESIA_URL
@@ -21,7 +23,11 @@ from services.amnezia.wireguard_models import (
 )
 
 # Единственный источник истины для протокола — чтобы не забыть поменять в трёх местах
-DEFAULT_PROTOCOL = "amneziawg3"
+ProtocolName = Literal["amneziawg", "amneziawg3", "xray"]
+DEFAULT_PROTOCOL: ProtocolName = "amneziawg3"
+
+# Сколько клиентов запрашивать у Amnesia за одну страницу
+CLIENTS_PAGE_SIZE = 100
 
 
 class WireGuardRepository:
@@ -184,6 +190,159 @@ class WireGuardRepository:
         )
 
     @staticmethod
+    async def list_external_clients(
+        db: AsyncSession,
+    ) -> tuple[list[dict], list[str]]:
+        """Клиенты Amnesia, на которые не ссылается ни один сервис в БД.
+
+        Возвращает `(бесхозные клиенты, IP недоступных серверов)`. Клиенты —
+        обычные словари: их показывает админский раздел бота, а хранить их
+        удобно в FSM-данных. xray пропускаем — это не наш тип сервиса.
+        """
+        known = set(
+            (
+                await db.execute(
+                    select(Service.external_id).where(
+                        Service.service_type == "wireguard",
+                        Service.external_id.is_not(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        orphans: list[dict] = []
+        unreachable: list[str] = []
+        for server in await ServerRepository.get_active_servers(db):
+            try:
+                api_url, api_key = WireGuardRepository._api_settings(server)
+                async with AmnesiaAdminClient(
+                    base_url=api_url, api_key=api_key
+                ) as client:
+                    skip = 0
+                    while True:
+                        page = await client.get_clients(
+                            skip=skip, limit=CLIENTS_PAGE_SIZE
+                        )
+                        for item in page.items:
+                            for peer in item.peers:
+                                if peer.id in known or peer.protocol == "xray":
+                                    continue
+                                orphans.append(
+                                    {
+                                        "kind": "wireguard",
+                                        "name": item.username,
+                                        "client_id": peer.id,
+                                        "server_ip": server.ip,
+                                        "protocol": peer.protocol,
+                                        "status": peer.status,
+                                        "allowed_ips": ", ".join(peer.allowedIps),
+                                        "expires_at": peer.expiresAt,
+                                    }
+                                )
+                        skip += len(page.items)
+                        if not page.items or skip >= page.total:
+                            break
+            except (httpx.HTTPError, RuntimeError, ValueError) as error:
+                logger.warning(
+                    "Не удалось получить клиентов сервера %s: %s", server.ip, error
+                )
+                unreachable.append(server.ip)
+
+        return orphans, unreachable
+
+    @staticmethod
+    async def attach_external_client(
+        db: AsyncSession,
+        user_id: int,
+        *,
+        name: str,
+        client_id: str,
+        server_ip: str,
+        expires_at: int | None = None,
+        is_active: bool = True,
+    ) -> Service:
+        """Привязывает существующий клиент Amnesia к аккаунту Nux.
+
+        Amnesia не отдаёт приватный ключ клиента, поэтому `link` и
+        `config_data` остаются пустыми: .conf такого сервиса не собирается,
+        но конфиг оказывается в БД и им можно управлять из бота и админки.
+        """
+        expiration = (
+            datetime.fromtimestamp(expires_at, UTC).replace(tzinfo=None)
+            if expires_at
+            else datetime.now(UTC).replace(tzinfo=None) + timedelta(days=30)
+        )
+        return await ServiceRepository.create(
+            db,
+            user_id=user_id,
+            service_type="wireguard",
+            name=name,
+            link=None,
+            external_id=client_id,
+            server_ip=server_ip,
+            expiration_date=expiration,
+            is_active=is_active,
+        )
+
+    @staticmethod
+    async def delete_external_client(
+        db: AsyncSession,
+        server_ip: str,
+        client_id: str,
+        protocol: str = DEFAULT_PROTOCOL,
+    ) -> None:
+        """Удаляет клиента Amnesia, у которого нет записи в БД.
+
+        `protocol` берётся из списка клиентов: у бесхозного peer протокол
+        может отличаться от того, с которым создаются новые клиенты.
+        """
+        server = await ServerRepository.get_by_ip(db, server_ip)
+        api_url, api_key = WireGuardRepository._api_settings(server)
+
+        async with AmnesiaAdminClient(
+            base_url=api_url, api_key=api_key
+        ) as client:
+            request = DeleteClientRequest.model_validate(
+                {"clientId": client_id, "protocol": protocol}
+            )
+            try:
+                await client.delete_client(request)
+                logger.info("Удалён клиент %s с сервера %s", client_id, server_ip)
+            except httpx.HTTPStatusError as e:
+                # 404 — клиента уже нет на сервере, это не ошибка
+                if e.response.status_code == 404:
+                    logger.warning(
+                        "Клиент %s не найден на сервере %s, пропускаем",
+                        client_id,
+                        server_ip,
+                    )
+                    return
+                logger.error("Ошибка удаления клиента %s: %s", client_id, e)
+                raise
+
+    @staticmethod
+    async def _client_protocol(
+        client: AmnesiaAdminClient, client_id: str
+    ) -> ProtocolName | None:
+        """Протокол клиента по его id в Amnesia.
+
+        Привязанный конфиг мог быть создан с другим протоколом, а DELETE
+        в Amnesia ищет клиента в пределах протокола.
+        """
+        skip = 0
+        while True:
+            page = await client.get_clients(skip=skip, limit=CLIENTS_PAGE_SIZE)
+            for item in page.items:
+                for peer in item.peers:
+                    if peer.id == client_id:
+                        return peer.protocol
+            skip += len(page.items)
+            if not page.items or skip >= page.total:
+                return None
+
+    @staticmethod
     async def delete(db: AsyncSession, service: Service) -> None:
         if service.server_ip and service.external_id:
             server = await ServerRepository.get_by_ip(db, service.server_ip)
@@ -192,11 +351,27 @@ class WireGuardRepository:
             async with AmnesiaAdminClient(
                 base_url=api_url, api_key=api_key
             ) as client:
+                protocol: ProtocolName = DEFAULT_PROTOCOL
+                if not service.link and not service.config_data:
+                    # Привязанный конфиг мог быть создан не с DEFAULT_PROTOCOL
+                    try:
+                        protocol = (
+                            await WireGuardRepository._client_protocol(
+                                client, service.external_id
+                            )
+                            or DEFAULT_PROTOCOL
+                        )
+                    except (httpx.HTTPError, ValueError) as error:
+                        logger.warning(
+                            "Не удалось определить протокол клиента %s: %s",
+                            service.external_id,
+                            error,
+                        )
                 try:
                     await client.delete_client(
                         DeleteClientRequest(
                             clientId=service.external_id,
-                            protocol=DEFAULT_PROTOCOL,
+                            protocol=protocol,
                         )
                     )
                     logger.info(
