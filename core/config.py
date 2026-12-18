@@ -26,6 +26,13 @@ TELEMT_API_URL = f"http://{HOST_AMSTERDAM}:{os.getenv('TELE_PORT')}" if HOST_AMS
 TELEMT_AUTH_HEADER = os.getenv("TELEMT_AUTH_HEADER")
 ADMIN_TG = os.getenv("ADMIN_TG")
 
+
+def is_admin_telegram_id(telegram_id: int | str | None) -> bool:
+    """Проверяет, является ли Telegram ID администратором (из ADMIN_TG)."""
+    if not ADMIN_TG or telegram_id is None:
+        return False
+    return str(telegram_id).strip() == str(ADMIN_TG).strip()
+
 POSTGRES_USER=os.getenv("POSTGRES_USER")
 POSTGRES_PASSWORD=os.getenv("POSTGRES_PASSWORD")
 POSTGRES_DB=os.getenv("POSTGRES_DB")

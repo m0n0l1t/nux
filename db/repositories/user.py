@@ -50,7 +50,7 @@ class UserRepository:
         db: AsyncSession,
         username: str,
         telegram_id: int,
-        invite_code: str
+        invite_code: str | None = None
     ) -> User:
         """Создаёт пользователя при регистрации через Telegram бота (без логина/пароля)."""
         user = User(

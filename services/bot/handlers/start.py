@@ -5,6 +5,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from datetime import datetime
 
+from core.config import is_admin_telegram_id
 from db.repositories import UserRepository, InviteRepository
 from services.bot.states import AuthState
 from services.bot.keyboards import get_main_menu_kb, get_back_kb
@@ -13,15 +14,45 @@ from services.bot.utils.db_helpers import get_db_session, logger
 router = Router()
 
 
+async def _auto_register_admin(db, message: Message):
+    """Автоматически регистрирует администратора по Telegram ID из ADMIN_TG.
+    Не требует инвайта. Возвращает созданного пользователя или None при ошибке."""
+    tg_id = message.from_user.id
+    username = message.from_user.username or f"admin_{tg_id}"
+    # username уникален — при занятости берём предсказуемый fallback
+    if await UserRepository.get_by_username(db, username):
+        username = f"admin_{tg_id}"
+    try:
+        user = await UserRepository.create_from_telegram(
+            db, username=username, telegram_id=tg_id, invite_code=None
+        )
+        logger.info(f"✅ Администратор {tg_id} зарегистрирован автоматически")
+        return user
+    except Exception as e:
+        logger.error(f"Admin auto-registration error: {e}")
+        return None
+
+
 @router.message(Command("start"))
 async def cmd_start(message: Message, state: FSMContext):
     """Главная команда — проверяет авторизацию"""
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, message.from_user.id)
+        auto_registered = False
+
+        # Администратор регистрируется автоматически по Telegram ID из .env
+        if not user and is_admin_telegram_id(message.from_user.id):
+            user = await _auto_register_admin(db, message)
+            auto_registered = user is not None
 
         if user:
+            greeting = (
+                "✅ <b>Вы автоматически зарегистрированы как администратор!</b>\n\n"
+                if auto_registered
+                else f"👋 <b>С возвращением, {user.username}!</b>\n\n"
+            )
             await message.answer(
-                f"👋 <b>С возвращением, {user.username}!</b>\n\n"
+                f"{greeting}"
                 f"💰 Баланс: <b>{user.balance_stars:.1f} ⭐️</b>\n"
                 f"📅 Аккаунт создан: {user.created_at.strftime('%d.%m.%Y')}\n\n"
                 f"Используйте меню ниже 👇",
