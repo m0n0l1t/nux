@@ -17,7 +17,6 @@ from db.repositories import (
     UserRepository,
     WireGuardRepository,
 )
-from services.amnezia.wireguard_models import parse_connection_info
 from services.bot.keyboards import get_back_kb, get_wg_options
 from services.bot.utils.db_helpers import get_db_session, logger
 from services.bot.utils.navigation import (
@@ -166,13 +165,10 @@ async def wg_detail(callback: CallbackQuery):
         if not svc:
             await callback.answer("Услуга не найдена", show_alert=True)
             return
-        address, public_key = parse_connection_info(svc.link)
 
         text = (
             f"🔐 <b>{svc.name}</b>\n"
-            f"⏳ Осталось дней: <b>{_expires_in(svc)}</b>\n"
-            f"🌐 Адрес: <code>{address or '—'}</code>\n"
-            f"🔑 Ключ: <code>{public_key or '—'}</code>"
+            f"⏳ Осталось дней: <b>{_expires_in(svc)}</b>"
         )
         kb = InlineKeyboardBuilder()
         kb.button(text="📥 Скачать конфиг", callback_data=f"download_{svc.id}")
