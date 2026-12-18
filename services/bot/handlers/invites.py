@@ -1,7 +1,7 @@
 from aiogram import Router
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
-from db.repositories import UserRepository, InviteRepository
+from db.repositories import InviteRepository, UserRepository
 from services.bot.keyboards import get_back_kb
 from services.bot.utils.db_helpers import get_db_session
 
@@ -9,6 +9,9 @@ router = Router()
 
 @router.callback_query(lambda c: c.data == "invites")
 async def list_invites(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -33,6 +36,9 @@ async def list_invites(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "create_invite")
 async def create_invite_cmd(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:

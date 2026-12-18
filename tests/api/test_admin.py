@@ -9,7 +9,7 @@ from db.repositories import InviteRepository, UserRepository
 INVITE_BODY = {"expires_at": None, "x_admin_uuid": "test-admin-uuid"}
 
 
-def _invite_dict() -> dict:
+def _invite_dict() -> dict[str, object]:
     return {
         "id": 1,
         "code": "admin-invite",

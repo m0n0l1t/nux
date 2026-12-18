@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,8 +15,8 @@ router = APIRouter(prefix="/proxy", tags=["Proxy"])
 
 @router.get("", response_model=ProxyServiceResponse)
 async def get_proxy(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     name = f"{current_user.username}_proxy"
     proxy = await ServiceRepository.get_by_user_name_type(

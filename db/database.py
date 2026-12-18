@@ -42,7 +42,7 @@ async def init_db():
         else:
             import logging
             logging.getLogger(__name__).error(f"Alembic error: {stderr.decode()}")
-    except Exception as e:
+    except (OSError, RuntimeError) as e:
         import logging
         logging.getLogger(__name__).warning(f"Alembic not available, using create_all fallback: {e}")
         # Fallback: создаём таблицы если alembic не работает

@@ -3,6 +3,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from core.config import ADMIN_TG
 
+
 def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
     """Главное меню с эмодзи"""
     kb = InlineKeyboardBuilder()

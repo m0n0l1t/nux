@@ -1,6 +1,6 @@
 import re
-from typing import List, Optional, Union, Callable
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from services.amnezia.decoder import decode_vpn_config
 
@@ -23,25 +23,25 @@ def transform_endpoint(endpoint: str, host_mapping: dict[str, str]) -> str:
 class InterfaceConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    address: Union[str, List[str]]
-    dns: Optional[Union[str, List[str]]] = None
-    private_key: Optional[str] = Field(None, alias='PrivateKey')
-    jc: Optional[int] = None
-    jmin: Optional[int] = None
-    jmax: Optional[int] = None
-    s1: Optional[int] = None
-    s2: Optional[int] = None
-    s3: Optional[int] = None
-    s4: Optional[int] = None
-    h1: Optional[int] = None
-    h2: Optional[int] = None
-    h3: Optional[int] = None
-    h4: Optional[str] = None
-    i1: Optional[str] = None
-    i2: Optional[str] = None
-    i3: Optional[str] = None
-    i4: Optional[str] = None
-    i5: Optional[str] = None
+    address: str | list[str]
+    dns: str | list[str] | None = None
+    private_key: str | None = Field(None, alias='PrivateKey')
+    jc: int | None = None
+    jmin: int | None = None
+    jmax: int | None = None
+    s1: int | None = None
+    s2: int | None = None
+    s3: int | None = None
+    s4: int | None = None
+    h1: int | None = None
+    h2: int | None = None
+    h3: int | None = None
+    h4: str | None = None
+    i1: str | None = None
+    i2: str | None = None
+    i3: str | None = None
+    i4: str | None = None
+    i5: str | None = None
 
     @field_validator('address', mode='before')
     def split_address(cls, v):
@@ -66,10 +66,10 @@ class PeerConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     public_key: str = Field(..., alias='PublicKey')
-    preshared_key: Optional[str] = Field(None, alias='PresharedKey')
-    allowed_ips: Union[str, List[str]] = Field(..., alias='AllowedIPs')
+    preshared_key: str | None = Field(None, alias='PresharedKey')
+    allowed_ips: str | list[str] = Field(..., alias='AllowedIPs')
     endpoint: str = Field(..., alias='Endpoint')
-    persistent_keepalive: Optional[int] = Field(None, alias='PersistentKeepalive')
+    persistent_keepalive: int | None = Field(None, alias='PersistentKeepalive')
 
     @field_validator('public_key', 'preshared_key')
     def validate_base64_key(cls, v):
@@ -213,10 +213,10 @@ class WireGuardConfig(BaseModel):
         if self.interface.i1 is not None:
             lines.append(f"I1 = {self.interface.i1}")
 
-        lines.append(f"I2 = ")
-        lines.append(f"I3 = ")
-        lines.append(f"I4 = ")
-        lines.append(f"I5 = ")
+        lines.append("I2 = ")
+        lines.append("I3 = ")
+        lines.append("I4 = ")
+        lines.append("I5 = ")
 
         lines.append("")  # пустая строка между секциями
 

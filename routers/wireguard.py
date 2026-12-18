@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,8 +25,8 @@ router = APIRouter(prefix="/wireguard", tags=["WireGuard"])
 @router.post("", response_model=WireGuardResponse)
 async def create_wireguard(
     request: WireGuardCreateRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     svc = await WireGuardRepository.create(db, current_user.id, request.name)
     address, public_key = parse_connection_info(svc.link)
@@ -40,8 +42,8 @@ async def create_wireguard(
 
 @router.get("", response_model=list[WireGuardListResponse])
 async def list_wireguard(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     services = await ServiceRepository.get_by_user(db, current_user.id)
     result = []
@@ -63,8 +65,8 @@ async def list_wireguard(
 @router.get("/{service_id}/config")
 async def download_wireguard_config(
     service_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     svc = await ServiceRepository.get_by_id(db, service_id, current_user.id)
     if not svc or not svc.link:
@@ -83,8 +85,8 @@ async def download_wireguard_config(
 @router.delete("/{service_id}")
 async def delete_wireguard(
     service_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     svc = await ServiceRepository.get_by_id(db, service_id, current_user.id)
     if not svc:

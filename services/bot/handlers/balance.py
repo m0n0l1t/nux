@@ -1,21 +1,18 @@
-from aiogram import Router
-from aiogram.types import Message, CallbackQuery, LabeledPrice, PreCheckoutQuery
-from aiogram.utils.keyboard import InlineKeyboardBuilder
 import logging
 
+from aiogram import Router
+from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from core.config import WIREGUARD_PRICE_STARS  # цена за месяц
 from db.repositories import (
-    UserRepository,
     PaymentRepository,
-    ServiceRepository,
     ServiceManager,
-    WireGuardRepository,
-    ProxyRepository,
-    RemnawaveRepository,
+    ServiceRepository,
+    UserRepository,
 )
-from db.repositories.server import ServerRepository  # если нужен для отладки
 from services.bot.keyboards import get_main_menu_kb
 from services.bot.utils.db_helpers import get_db_session
-from core.config import WIREGUARD_PRICE_STARS  # цена за месяц
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -44,6 +41,9 @@ def get_service_actions_kb(service_id: int, is_active: bool):
 # ---- Обработчики ----
 @router.callback_query(lambda c: c.data == "balance")
 async def show_balance(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -73,6 +73,9 @@ async def show_balance(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "my_services")
 async def show_services(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -110,6 +113,9 @@ async def show_services(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data.startswith("service_detail_"))
 async def service_detail(callback: CallbackQuery):
+    if not isinstance(callback.message, Message) or not callback.data:
+        await callback.answer()
+        return
     service_id = int(callback.data.split("_")[2])
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
@@ -152,6 +158,9 @@ async def service_detail(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data.startswith("renew_service_"))
 async def renew_service(callback: CallbackQuery):
+    if not isinstance(callback.message, Message) or not callback.data:
+        await callback.answer()
+        return
     service_id = int(callback.data.split("_")[2])
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
@@ -193,6 +202,9 @@ async def renew_service(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data.startswith("delete_service_"))
 async def delete_service(callback: CallbackQuery):
+    if not isinstance(callback.message, Message) or not callback.data:
+        await callback.answer()
+        return
     service_id = int(callback.data.split("_")[2])
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
@@ -214,7 +226,10 @@ async def delete_service(callback: CallbackQuery):
             return
 
         # Возвращаемся к списку услуг
-        await callback.message.answer("✅ Услуга удалена.", reply_markup=get_main_menu_kb(user.telegram_id))
+        await callback.message.answer(
+            "✅ Услуга удалена.",
+            reply_markup=get_main_menu_kb(user.telegram_id or callback.from_user.id),
+        )
         # Перенаправляем на my_services (обновлённый список)
         await show_services(callback)
     await callback.answer()
@@ -225,6 +240,9 @@ async def refresh_services(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "tariffs")
 async def show_tariffs(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     text = (
         f"📋 <b>Тарифы NuxClub</b>\n\n"
         f"🔐 <b>NuxGuard (WireGuard)</b>\n"
@@ -246,6 +264,9 @@ async def show_tariffs(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "topup")
 async def topup_prompt(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     kb = InlineKeyboardBuilder()
     kb.button(text="⭐️ 3 звезды (1 услуга)", callback_data="topup_3")
     kb.button(text="⭐️ 6 звезд (2 услуги)", callback_data="topup_6")
@@ -262,6 +283,9 @@ async def topup_prompt(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data.startswith("topup_") and c.data != "topup")
 async def topup_invoice(callback: CallbackQuery, bot):
+    if not callback.data:
+        await callback.answer()
+        return
     amount = int(callback.data.split("_")[1])
     try:
         prices = [LabeledPrice(label=f"⭐️ {amount} Stars", amount=amount)]
@@ -274,7 +298,7 @@ async def topup_invoice(callback: CallbackQuery, bot):
             currency="XTR",
             prices=prices
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - любая ошибка должна дать пользователю ответ
         logger.error(f"Error creating invoice: {e}")
         await callback.answer("❌ Ошибка создания инвойса", show_alert=True)
     await callback.answer()
@@ -285,16 +309,19 @@ async def on_pre_checkout_query(pre_checkout_q: PreCheckoutQuery):
 
 @router.message(lambda m: m.successful_payment is not None)
 async def on_successful_payment(message: Message):
+    from_user = message.from_user
     payment = message.successful_payment
+    if from_user is None or payment is None:
+        return
     async with get_db_session() as db:
-        user = await UserRepository.get_by_telegram_id(db, message.from_user.id)
+        user = await UserRepository.get_by_telegram_id(db, from_user.id)
         if not user:
             await message.answer("❌ Пользователь не найден")
             return
 
         try:
             amount = int(payment.invoice_payload.split("_")[1])
-        except:
+        except (AttributeError, IndexError, ValueError):
             await message.answer("❌ Ошибка обработки платежа")
             return
 
@@ -323,5 +350,5 @@ async def on_successful_payment(message: Message):
             f"⭐️ Зачислено: <b>{amount}</b> звёзд\n"
             f"💰 Новый баланс: <b>{new_balance:.1f}</b> звёзд",
             parse_mode="HTML",
-            reply_markup=get_main_menu_kb(message.from_user.id)
+            reply_markup=get_main_menu_kb(from_user.id)
         )

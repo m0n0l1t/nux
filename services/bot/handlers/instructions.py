@@ -1,5 +1,5 @@
 from aiogram import Router
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from services.bot.keyboards import get_back_kb
@@ -8,6 +8,9 @@ router = Router()
 
 @router.callback_query(lambda c: c.data == "instructions")
 async def show_instructions(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     kb = InlineKeyboardBuilder()
     kb.button(text="📡 NuxTunnel", callback_data="help_tunnel")
     kb.button(text="🔐 NuxGuard", callback_data="help_guard")
@@ -23,6 +26,9 @@ async def show_instructions(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "help_tunnel")
 async def help_tunnel(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     text = (
         "📡 <b>NuxTunnel (Прокси)</b>\n\n"
         "<b>Как подключить:</b>\n"
@@ -43,6 +49,9 @@ async def help_tunnel(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "help_guard")
 async def help_guard(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     text = (
         "🔐 <b>NuxGuard (WireGuard)</b>\n\n"
         "<b>Как создать:</b>\n"
@@ -63,6 +72,9 @@ async def help_guard(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "help_payment")
 async def help_payment(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     text = (
         "⭐️ <b>Оплата и баланс</b>\n\n"
         "<b>Как пополнить:</b>\n"

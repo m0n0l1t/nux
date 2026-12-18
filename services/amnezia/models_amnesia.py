@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field, model_validator, field_validator
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # === Вспомогательные модели ===
@@ -11,14 +12,14 @@ class Traffic(BaseModel):
 
 class Peer(BaseModel):
     id: str = Field(description="Идентификатор (PublicKey)")
-    name: Optional[str] = Field(None, description="Название peer'а")
+    name: str | None = Field(None, description="Название peer'а")
     status: Literal["active", "disabled"] = Field(description="Статус ключа")
-    allowedIps: List[str] = Field(description="Список разрешённых IP/подсетей")
+    allowedIps: list[str] = Field(description="Список разрешённых IP/подсетей")
     lastHandshake: int = Field(description="Время последнего рукопожатия")
     traffic: Traffic
-    endpoint: Optional[str] = Field(None, description="Адрес и порт подключения")
+    endpoint: str | None = Field(None, description="Адрес и порт подключения")
     online: bool
-    expiresAt: Optional[int] = Field(None, description="Дата окончания доступа")
+    expiresAt: int | None = Field(None, description="Дата окончания доступа")
     protocol: Literal["amneziawg", "amneziawg3", "xray"] = Field(
         description="Протокол подключения"
     )
@@ -26,12 +27,12 @@ class Peer(BaseModel):
 
 class Client(BaseModel):
     username: str = Field(description="Имя клиента")
-    peers: List[Peer] = Field(description="Список peer'ов клиента")
+    peers: list[Peer] = Field(description="Список peer'ов клиента")
 
 
 class ClientsResponse(BaseModel):
     total: int = Field(description="Количество всех элементов")
-    items: List[Client]
+    items: list[Client]
 
 
 # === Модели для создания клиента ===
@@ -41,7 +42,7 @@ class CreateClientRequest(BaseModel):
         default="amneziawg3",
         description="Протокол подключения",
     )
-    expiresAt: Optional[int] = Field(None, description="Дата окончания доступа")
+    expiresAt: int | None = Field(default=None, description="Дата окончания доступа")
 
 
 class ClientInfo(BaseModel):
@@ -74,11 +75,11 @@ class CreateClientResponse(BaseModel):
 # === Модели для обновления/удаления клиента ===
 class UpdateClientRequest(BaseModel):
     clientId: str = Field(description="Идентификатор (PublicKey)")
-    protocol: Optional[Literal["amneziawg", "amneziawg3", "xray"]] = Field(
+    protocol: Literal["amneziawg", "amneziawg3", "xray"] | None = Field(
         default="amneziawg3"
     )
-    expiresAt: Optional[int] = None
-    status: Optional[Literal["active", "disabled"]] = None
+    expiresAt: int | None = None
+    status: Literal["active", "disabled"] | None = None
 
 
 class DeleteClientRequest(BaseModel):
@@ -99,7 +100,7 @@ class ServerInfo(BaseModel):
     weight: float
     maxPeers: int
     totalPeers: int
-    protocols: List[Literal["amneziawg", "amneziawg3", "xray"]]
+    protocols: list[Literal["amneziawg", "amneziawg3", "xray"]]
 
 
 # === Модели для метрик нагрузки ===
@@ -127,34 +128,34 @@ class NetworkInfo(BaseModel):
 
 class DockerContainerMetrics(BaseModel):
     name: str
-    cpuPercent: Optional[float] = None
-    memUsageBytes: Optional[int] = None
-    memLimitBytes: Optional[int] = None
-    netRxBytes: Optional[int] = None
-    netTxBytes: Optional[int] = None
-    pids: Optional[int] = None
+    cpuPercent: float | None = None
+    memUsageBytes: int | None = None
+    memLimitBytes: int | None = None
+    netRxBytes: int | None = None
+    netTxBytes: int | None = None
+    pids: int | None = None
 
 
 class DockerInfo(BaseModel):
-    containers: List[DockerContainerMetrics]
+    containers: list[DockerContainerMetrics]
 
 
 class ServerLoad(BaseModel):
     timestamp: str = Field(description="Время формирования ответа (ISO)")
     uptimeSec: float
-    loadavg: List[float] = Field(..., min_length=3, max_length=3)
+    loadavg: list[float] = Field(..., min_length=3, max_length=3)
     cpu: CpuInfo
     memory: MemoryInfo
-    disk: Optional[DiskInfo] = None
-    network: Optional[NetworkInfo] = None
-    docker: Optional[DockerInfo] = None
+    disk: DiskInfo | None = None
+    network: NetworkInfo | None = None
+    docker: DockerInfo | None = None
 
 
 # === Модели для резервного копирования ===
 class BackupClientInfo(BaseModel):
     clientId: str
     publicKey: str
-    userData: Dict[str, Any] = Field(
+    userData: dict[str, Any] = Field(
         ..., description="Содержит clientName, creationDate, expiresAt"
     )
 
@@ -163,7 +164,7 @@ class BackupProtocolAmnezia(BaseModel):
     wgConfig: str
     presharedKey: str
     serverPublicKey: str
-    clients: List[BackupClientInfo]
+    clients: list[BackupClientInfo]
 
 
 class BackupProtocolXray(BaseModel):
@@ -176,11 +177,11 @@ class BackupProtocolXray(BaseModel):
 
 class Backup(BaseModel):
     generatedAt: datetime
-    serverId: Optional[str] = None
-    protocols: List[Literal["amneziawg", "amneziawg3", "xray"]]
-    amnezia: Optional[BackupProtocolAmnezia] = None
-    amneziaWg2: Optional[BackupProtocolAmnezia] = None
-    xray: Optional[BackupProtocolXray] = None
+    serverId: str | None = None
+    protocols: list[Literal["amneziawg", "amneziawg3", "xray"]]
+    amnezia: BackupProtocolAmnezia | None = None
+    amneziaWg2: BackupProtocolAmnezia | None = None
+    xray: BackupProtocolXray | None = None
 
     @model_validator(mode="after")
     def validate_protocol_presence(self):

@@ -1,8 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import AMNESIA_API_KEY, AMNESIA_URL
+from core.logger import logger
 from db.models import Service
 from db.repositories.nux_service import ServiceRepository
 from db.repositories.server import ServerRepository
@@ -11,9 +13,6 @@ from services.amnezia.models_amnesia import (
     CreateClientRequest,
     DeleteClientRequest,
 )
-from core.logger import logger
-from core.config import AMNESIA_API_KEY, AMNESIA_URL
-
 
 # Единственный источник истины для протокола — чтобы не забыть поменять в трёх местах
 DEFAULT_PROTOCOL = "amneziawg3"
@@ -33,6 +32,10 @@ class WireGuardRepository:
         # 2. Определяем URL API.
         #    Если у вас несколько серверов — здесь должна быть логика
         #    выбора URL по server_ip (например, из таблицы servers).
+        if not AMNESIA_URL or not AMNESIA_API_KEY:
+            raise RuntimeError(
+                "AMNESIA_URL и AMNESIA_API_KEY должны быть настроены"
+            )
         api_url = AMNESIA_URL
 
         async with AmnesiaAdminClient(
@@ -49,7 +52,7 @@ class WireGuardRepository:
                 )
             )
 
-            expiration = datetime.now(timezone.utc) + timedelta(
+            expiration = datetime.now(UTC) + timedelta(
                 days=expiration_days
             )
 
@@ -76,6 +79,10 @@ class WireGuardRepository:
     @staticmethod
     async def delete(db: AsyncSession, service: Service) -> None:
         if service.server_ip and service.external_id:
+            if not AMNESIA_URL or not AMNESIA_API_KEY:
+                raise RuntimeError(
+                    "AMNESIA_URL и AMNESIA_API_KEY должны быть настроены"
+                )
             api_url = AMNESIA_URL
             async with AmnesiaAdminClient(
                 base_url=api_url, api_key=AMNESIA_API_KEY

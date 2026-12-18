@@ -3,9 +3,9 @@
 Запускать при изменениях моделей.
 """
 
+import os
 import subprocess
 import sys
-import os
 
 # Путь к python в venv
 VENV_PYTHON = os.path.join(os.path.dirname(__file__), ".venv", "Scripts", "python.exe")
@@ -16,7 +16,8 @@ def run_migrations():
     
     result = subprocess.run(
         [VENV_PYTHON, "-m", "alembic", "upgrade", "head"],
-        cwd=os.path.dirname(__file__)
+        cwd=os.path.dirname(__file__),
+        check=False
     )
     
     if result.returncode == 0:
@@ -32,7 +33,8 @@ def create_migration(message: str):
     
     result = subprocess.run(
         [VENV_PYTHON, "-m", "alembic", "revision", "--autogenerate", "-m", message],
-        cwd=os.path.dirname(__file__)
+        cwd=os.path.dirname(__file__),
+        check=False
     )
     
     if result.returncode == 0:
@@ -48,7 +50,7 @@ if __name__ == "__main__":
         print("Использование:")
         print(f"  {sys.argv[0]} apply              - применить миграции")
         print(f"  {sys.argv[0]} create <message>    - создать миграцию")
-        print(f"\nПримеры:")
+        print("\nПримеры:")
         print(f"  {sys.argv[0]} apply")
         print(f"  {sys.argv[0]} create \"add new field to user\"")
         sys.exit(0)

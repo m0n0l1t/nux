@@ -1,9 +1,10 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from db.repositories.nux_service import ServiceRepository
-from db.repositories.wg import WireGuardRepository
 from db.repositories.proxy import ProxyRepository
 from db.repositories.remnawave import RemnawaveRepository
+from db.repositories.wg import WireGuardRepository
 
 
 class ServiceManager:

@@ -1,12 +1,8 @@
-import os
-from dotenv import load_dotenv
-from pathlib import Path
 from logging.config import fileConfig
-
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from pathlib import Path
 
 from alembic import context
+from dotenv import load_dotenv
 
 from core.config import SYNC_DATABASE_URL
 

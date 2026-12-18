@@ -1,6 +1,3 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-from db.models import Server
-from core.config import SERVERS_IP_LIST
 
 # async def init_servers(db: AsyncSession):
 #     """

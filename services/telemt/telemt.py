@@ -1,40 +1,42 @@
+from typing import Any
+
 import httpx
-from typing import Optional, List, Dict, Any
+
 from services.telemt.models_telemt import (
-    SuccessResponse,
+    CreateUserRequest,
+    CreateUserResponse,
+    DcStatusData,
+    EffectiveLimitsData,
     ErrorResponse,
     HealthData,
-    SystemInfoData,
-    RuntimeGatesData,
-    RuntimeInitializationData,
-    EffectiveLimitsData,
-    SecurityPostureData,
-    SecurityWhitelistData,
-    SummaryData,
-    ZeroAllData,
-    UpstreamsData,
-    MinimalAllData,
     MeWritersData,
-    DcStatusData,
-    RuntimeMePoolStateData,
-    RuntimeMeQualityData,
-    RuntimeUpstreamQualityData,
-    RuntimeNatStunData,
-    RuntimeMeSelftestData,
+    MinimalAllData,
+    PatchUserRequest,
+    RotateSecretRequest,
     RuntimeEdgeConnectionsSummaryData,
     RuntimeEdgeEventsData,
+    RuntimeGatesData,
+    RuntimeInitializationData,
+    RuntimeMePoolStateData,
+    RuntimeMeQualityData,
+    RuntimeMeSelftestData,
+    RuntimeNatStunData,
+    RuntimeUpstreamQualityData,
+    SecurityPostureData,
+    SecurityWhitelistData,
+    SuccessResponse,
+    SummaryData,
+    SystemInfoData,
+    UpstreamsData,
     UserInfo,
-    CreateUserRequest,
-    PatchUserRequest,
-    CreateUserResponse,
-    RotateSecretRequest,
+    ZeroAllData,
 )
 
 
 class TelemtClient:
     """Асинхронный клиент для Telemt Control API."""
 
-    def __init__(self, base_url: str, auth_header: Optional[str] = None, timeout: float = 30.0):
+    def __init__(self, base_url: str, auth_header: str | None = None, timeout: float = 30.0):
         """
         :param base_url: базовый URL сервера (например, http://127.0.0.1:9091)
         :param auth_header: значение заголовка Authorization (если требуется)
@@ -54,7 +56,7 @@ class TelemtClient:
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         await self._client.aclose()
 
-    def _build_headers(self, if_match: Optional[str] = None) -> Dict[str, str]:
+    def _build_headers(self, if_match: str | None = None) -> dict[str, str]:
         headers = {}
         if self.auth_header:
             headers["Authorization"] = self.auth_header
@@ -67,8 +69,8 @@ class TelemtClient:
         method: str,
         path: str,
         json: Any = None,
-        params: Optional[Dict[str, Any]] = None,
-        if_match: Optional[str] = None,
+        params: dict[str, Any] | None = None,
+        if_match: str | None = None,
     ) -> Any:
         """Отправляет запрос, парсит ответ (data из успешного ответа)."""
         headers = self._build_headers(if_match)
@@ -202,7 +204,7 @@ class TelemtClient:
         return DcStatusData.model_validate(data)
 
     # === Users ===
-    async def list_users(self) -> List[UserInfo]:
+    async def list_users(self) -> list[UserInfo]:
         """GET /v1/users (и /v1/stats/users)"""
         data = await self._request("GET", "/v1/users")
         # data может быть списком пользователей или объектом? По документации это список
@@ -212,7 +214,7 @@ class TelemtClient:
         raise TypeError("Unexpected response format for /v1/users")
 
     async def create_user(
-        self, request: CreateUserRequest, if_match: Optional[str] = None
+        self, request: CreateUserRequest, if_match: str | None = None
     ) -> CreateUserResponse:
         """POST /v1/users"""
         data = await self._request("POST", "/v1/users", json=request.model_dump(exclude_unset=True), if_match=if_match)
@@ -224,7 +226,7 @@ class TelemtClient:
         return UserInfo.model_validate(data)
 
     async def patch_user(
-        self, username: str, request: PatchUserRequest, if_match: Optional[str] = None
+        self, username: str, request: PatchUserRequest, if_match: str | None = None
     ) -> UserInfo:
         """PATCH /v1/users/{username}"""
         data = await self._request(
@@ -232,7 +234,7 @@ class TelemtClient:
         )
         return UserInfo.model_validate(data)
 
-    async def delete_user(self, username: str, if_match: Optional[str] = None) -> str:
+    async def delete_user(self, username: str, if_match: str | None = None) -> str:
         """DELETE /v1/users/{username}
         Возвращает имя удалённого пользователя (из data).
         """
@@ -241,7 +243,7 @@ class TelemtClient:
         return data
 
     async def rotate_secret(
-        self, username: str, request: Optional[RotateSecretRequest] = None, if_match: Optional[str] = None
+        self, username: str, request: RotateSecretRequest | None = None, if_match: str | None = None
     ) -> Any:
         """
         POST /v1/users/{username}/rotate-secret

@@ -1,6 +1,6 @@
-from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional, Union
-from pydantic import BaseModel, Field, field_validator
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 
 # === Базовые обёртки ответов ===
@@ -33,15 +33,15 @@ class SystemInfoData(BaseModel):
     target_arch: str
     target_os: str
     build_profile: str
-    git_commit: Optional[str] = None
-    build_time_utc: Optional[str] = None
-    rustc_version: Optional[str] = None
+    git_commit: str | None = None
+    build_time_utc: str | None = None
+    rustc_version: str | None = None
     process_started_at_epoch_secs: int
     uptime_seconds: float
     config_path: str
     config_hash: str
     config_reload_count: int
-    last_config_reload_epoch_secs: Optional[int] = None
+    last_config_reload_epoch_secs: int | None = None
 
 
 # === RuntimeGatesData ===
@@ -63,18 +63,18 @@ class RuntimeInitializationMeData(BaseModel):
     progress_pct: float
     init_attempt: int
     retry_limit: str
-    last_error: Optional[str] = None
+    last_error: str | None = None
 
 
 class RuntimeInitializationComponentData(BaseModel):
     id: str
     title: str
     status: str
-    started_at_epoch_ms: Optional[int] = None
-    finished_at_epoch_ms: Optional[int] = None
-    duration_ms: Optional[int] = None
+    started_at_epoch_ms: int | None = None
+    finished_at_epoch_ms: int | None = None
+    duration_ms: int | None = None
     attempts: int
-    details: Optional[str] = None
+    details: str | None = None
 
 
 class RuntimeInitializationData(BaseModel):
@@ -83,11 +83,11 @@ class RuntimeInitializationData(BaseModel):
     current_stage: str
     progress_pct: float
     started_at_epoch_secs: int
-    ready_at_epoch_secs: Optional[int] = None
+    ready_at_epoch_secs: int | None = None
     total_elapsed_ms: int
     transport_mode: str
     me: RuntimeInitializationMeData
-    components: List[RuntimeInitializationComponentData]
+    components: list[RuntimeInitializationComponentData]
 
 
 # === EffectiveLimitsData ===
@@ -164,7 +164,7 @@ class SecurityWhitelistData(BaseModel):
     generated_at_epoch_secs: int
     enabled: bool
     entries_total: int
-    entries: List[str]
+    entries: list[str]
 
 
 # === SummaryData ===
@@ -225,7 +225,7 @@ class ZeroMiddleProxyData(BaseModel):
     reconnect_attempt_total: int
     reconnect_success_total: int
     handshake_reject_total: int
-    handshake_error_codes: List[ZeroCodeCount]
+    handshake_error_codes: list[ZeroCodeCount]
     reader_eof_total: int
     idle_close_by_peer_total: int
     route_drop_no_conn_total: int
@@ -289,7 +289,7 @@ class ZeroAllData(BaseModel):
 # === UpstreamsData ===
 class UpstreamDcStatus(BaseModel):
     dc: int
-    latency_ema_ms: Optional[float] = None
+    latency_ema_ms: float | None = None
     ip_preference: str
 
 
@@ -302,8 +302,8 @@ class UpstreamStatus(BaseModel):
     healthy: bool
     fails: int
     last_check_age_secs: int
-    effective_latency_ms: Optional[float] = None
-    dc: List[UpstreamDcStatus]
+    effective_latency_ms: float | None = None
+    dc: list[UpstreamDcStatus]
 
 
 class UpstreamSummaryData(BaseModel):
@@ -318,11 +318,11 @@ class UpstreamSummaryData(BaseModel):
 
 class UpstreamsData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
     zero: ZeroUpstreamData
-    summary: Optional[UpstreamSummaryData] = None
-    upstreams: Optional[List[UpstreamStatus]] = None
+    summary: UpstreamSummaryData | None = None
+    upstreams: list[UpstreamStatus] | None = None
 
 
 # === MinimalAllData ===
@@ -335,7 +335,7 @@ class MinimalMeRuntimeData(BaseModel):
     active_generation: int
     warm_generation: int
     pending_hardswap_generation: int
-    pending_hardswap_age_secs: Optional[int] = None
+    pending_hardswap_age_secs: int | None = None
     hardswap_enabled: bool
     floor_mode: str
     adaptive_floor_idle_secs: int
@@ -386,28 +386,28 @@ class MinimalMeRuntimeData(BaseModel):
     me_writer_pick_sample_size: int
     me_socks_kdf_policy: str
     quarantined_endpoints_total: int
-    quarantined_endpoints: List[MinimalQuarantineData]
+    quarantined_endpoints: list[MinimalQuarantineData]
 
 
 class MinimalDcPathData(BaseModel):
     dc: int
-    ip_preference: Optional[str] = None
-    selected_addr_v4: Optional[str] = None
-    selected_addr_v6: Optional[str] = None
+    ip_preference: str | None = None
+    selected_addr_v4: str | None = None
+    selected_addr_v6: str | None = None
 
 
 class MinimalAllPayload(BaseModel):
     me_writers: "MeWritersData"
     dcs: "DcStatusData"
-    me_runtime: Optional[MinimalMeRuntimeData] = None
-    network_path: List[MinimalDcPathData]
+    me_runtime: MinimalMeRuntimeData | None = None
+    network_path: list[MinimalDcPathData]
 
 
 class MinimalAllData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[MinimalAllPayload] = None
+    data: MinimalAllPayload | None = None
 
 
 # === MeWritersData ===
@@ -423,23 +423,23 @@ class MeWritersSummary(BaseModel):
 
 class MeWriterStatus(BaseModel):
     writer_id: int
-    dc: Optional[int] = None
+    dc: int | None = None
     endpoint: str
     generation: int
     state: str
     draining: bool
     degraded: bool
     bound_clients: int
-    idle_for_secs: Optional[int] = None
-    rtt_ema_ms: Optional[float] = None
+    idle_for_secs: int | None = None
+    rtt_ema_ms: float | None = None
 
 
 class MeWritersData(BaseModel):
     middle_proxy_enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
     summary: MeWritersSummary
-    writers: List[MeWriterStatus]
+    writers: list[MeWriterStatus]
 
 
 # === DcStatusData ===
@@ -450,8 +450,8 @@ class DcEndpointWriters(BaseModel):
 
 class DcStatus(BaseModel):
     dc: int
-    endpoints: List[str]
-    endpoint_writers: List[DcEndpointWriters]
+    endpoints: list[str]
+    endpoint_writers: list[DcEndpointWriters]
     available_endpoints: int
     available_pct: float
     required_writers: int
@@ -461,15 +461,15 @@ class DcStatus(BaseModel):
     floor_capped: bool
     alive_writers: int
     coverage_pct: float
-    rtt_ms: Optional[float] = None
+    rtt_ms: float | None = None
     load: int
 
 
 class DcStatusData(BaseModel):
     middle_proxy_enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    dcs: List[DcStatus]
+    dcs: list[DcStatus]
 
 
 # === RuntimeMePoolStateData (сокращённо) ===
@@ -477,8 +477,8 @@ class RuntimeMePoolStateGenerationData(BaseModel):
     active_generation: int
     warm_generation: int
     pending_hardswap_generation: int
-    pending_hardswap_age_secs: Optional[int] = None
-    draining_generations: List[int]
+    pending_hardswap_age_secs: int | None = None
+    draining_generations: list[int]
 
 
 class RuntimeMePoolStateHardswapData(BaseModel):
@@ -516,7 +516,7 @@ class RuntimeMePoolStateRefillDcData(BaseModel):
 class RuntimeMePoolStateRefillData(BaseModel):
     inflight_endpoints_total: int
     inflight_dc_total: int
-    by_dc: List[RuntimeMePoolStateRefillDcData]
+    by_dc: list[RuntimeMePoolStateRefillDcData]
 
 
 class RuntimeMePoolStatePayload(BaseModel):
@@ -528,9 +528,9 @@ class RuntimeMePoolStatePayload(BaseModel):
 
 class RuntimeMePoolStateData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[RuntimeMePoolStatePayload] = None
+    data: RuntimeMePoolStatePayload | None = None
 
 
 # === RuntimeMeQualityData (сокращённо) ===
@@ -553,7 +553,7 @@ class RuntimeMeQualityRouteDropData(BaseModel):
 
 class RuntimeMeQualityDcRttData(BaseModel):
     dc: int
-    rtt_ema_ms: Optional[float] = None
+    rtt_ema_ms: float | None = None
     alive_writers: int
     required_writers: int
     coverage_pct: float
@@ -562,14 +562,14 @@ class RuntimeMeQualityDcRttData(BaseModel):
 class RuntimeMeQualityPayload(BaseModel):
     counters: RuntimeMeQualityCountersData
     route_drops: RuntimeMeQualityRouteDropData
-    dc_rtt: List[RuntimeMeQualityDcRttData]
+    dc_rtt: list[RuntimeMeQualityDcRttData]
 
 
 class RuntimeMeQualityData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[RuntimeMeQualityPayload] = None
+    data: RuntimeMeQualityPayload | None = None
 
 
 # === RuntimeUpstreamQualityData ===
@@ -600,7 +600,7 @@ class RuntimeUpstreamQualitySummaryData(BaseModel):
 
 class RuntimeUpstreamQualityDcData(BaseModel):
     dc: int
-    latency_ema_ms: Optional[float] = None
+    latency_ema_ms: float | None = None
     ip_preference: str
 
 
@@ -613,18 +613,18 @@ class RuntimeUpstreamQualityUpstreamData(BaseModel):
     healthy: bool
     fails: int
     last_check_age_secs: int
-    effective_latency_ms: Optional[float] = None
-    dc: List[RuntimeUpstreamQualityDcData]
+    effective_latency_ms: float | None = None
+    dc: list[RuntimeUpstreamQualityDcData]
 
 
 class RuntimeUpstreamQualityData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
     policy: RuntimeUpstreamQualityPolicyData
     counters: RuntimeUpstreamQualityCountersData
-    summary: Optional[RuntimeUpstreamQualitySummaryData] = None
-    upstreams: Optional[List[RuntimeUpstreamQualityUpstreamData]] = None
+    summary: RuntimeUpstreamQualitySummaryData | None = None
+    upstreams: list[RuntimeUpstreamQualityUpstreamData] | None = None
 
 
 # === RuntimeNatStunData ===
@@ -635,8 +635,8 @@ class RuntimeNatStunFlagsData(BaseModel):
 
 
 class RuntimeNatStunServersData(BaseModel):
-    configured: List[str]
-    live: List[str]
+    configured: list[str]
+    live: list[str]
     live_total: int
 
 
@@ -646,22 +646,22 @@ class RuntimeNatStunReflectionData(BaseModel):
 
 
 class RuntimeNatStunReflectionBlockData(BaseModel):
-    v4: Optional[RuntimeNatStunReflectionData] = None
-    v6: Optional[RuntimeNatStunReflectionData] = None
+    v4: RuntimeNatStunReflectionData | None = None
+    v6: RuntimeNatStunReflectionData | None = None
 
 
 class RuntimeNatStunPayload(BaseModel):
     flags: RuntimeNatStunFlagsData
     servers: RuntimeNatStunServersData
     reflection: RuntimeNatStunReflectionBlockData
-    stun_backoff_remaining_ms: Optional[int] = None
+    stun_backoff_remaining_ms: int | None = None
 
 
 class RuntimeNatStunData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[RuntimeNatStunPayload] = None
+    data: RuntimeNatStunPayload | None = None
 
 
 # === RuntimeMeSelftestData ===
@@ -674,11 +674,11 @@ class RuntimeMeSelftestKdfData(BaseModel):
 
 class RuntimeMeSelftestTimeskewData(BaseModel):
     state: str
-    max_skew_secs_15m: Optional[int] = None
+    max_skew_secs_15m: int | None = None
     samples_15m: int
-    last_skew_secs: Optional[int] = None
-    last_source: Optional[str] = None
-    last_seen_age_secs: Optional[int] = None
+    last_skew_secs: int | None = None
+    last_source: str | None = None
+    last_seen_age_secs: int | None = None
 
 
 class RuntimeMeSelftestIpFamilyData(BaseModel):
@@ -687,8 +687,8 @@ class RuntimeMeSelftestIpFamilyData(BaseModel):
 
 
 class RuntimeMeSelftestIpData(BaseModel):
-    v4: Optional[RuntimeMeSelftestIpFamilyData] = None
-    v6: Optional[RuntimeMeSelftestIpFamilyData] = None
+    v4: RuntimeMeSelftestIpFamilyData | None = None
+    v6: RuntimeMeSelftestIpFamilyData | None = None
 
 
 class RuntimeMeSelftestPidData(BaseModel):
@@ -699,8 +699,8 @@ class RuntimeMeSelftestPidData(BaseModel):
 class RuntimeMeSelftestBndData(BaseModel):
     addr_state: str
     port_state: str
-    last_addr: Optional[str] = None
-    last_seen_age_secs: Optional[int] = None
+    last_addr: str | None = None
+    last_seen_age_secs: int | None = None
 
 
 class RuntimeMeSelftestPayload(BaseModel):
@@ -713,9 +713,9 @@ class RuntimeMeSelftestPayload(BaseModel):
 
 class RuntimeMeSelftestData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[RuntimeMeSelftestPayload] = None
+    data: RuntimeMeSelftestPayload | None = None
 
 
 # === RuntimeEdgeConnectionsSummaryData ===
@@ -734,8 +734,8 @@ class RuntimeEdgeConnectionTotalsData(BaseModel):
 
 class RuntimeEdgeConnectionTopData(BaseModel):
     limit: int
-    by_connections: List[RuntimeEdgeConnectionUserData]
-    by_throughput: List[RuntimeEdgeConnectionUserData]
+    by_connections: list[RuntimeEdgeConnectionUserData]
+    by_throughput: list[RuntimeEdgeConnectionUserData]
 
 
 class RuntimeEdgeConnectionTelemetryData(BaseModel):
@@ -758,9 +758,9 @@ class RuntimeEdgeConnectionsSummaryPayload(BaseModel):
 
 class RuntimeEdgeConnectionsSummaryData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[RuntimeEdgeConnectionsSummaryPayload] = None
+    data: RuntimeEdgeConnectionsSummaryPayload | None = None
 
 
 # === RuntimeEdgeEventsData ===
@@ -774,35 +774,35 @@ class ApiEventRecord(BaseModel):
 class RuntimeEdgeEventsPayload(BaseModel):
     capacity: int
     dropped_total: int
-    events: List[ApiEventRecord]
+    events: list[ApiEventRecord]
 
 
 class RuntimeEdgeEventsData(BaseModel):
     enabled: bool
-    reason: Optional[str] = None
+    reason: str | None = None
     generated_at_epoch_secs: int
-    data: Optional[RuntimeEdgeEventsPayload] = None
+    data: RuntimeEdgeEventsPayload | None = None
 
 
 # === UserInfo ===
 class UserLinks(BaseModel):
-    classic: List[str]
-    secure: List[str]
-    tls: List[str]
+    classic: list[str]
+    secure: list[str]
+    tls: list[str]
 
 
 class UserInfo(BaseModel):
     username: str
-    user_ad_tag: Optional[str] = None
-    max_tcp_conns: Optional[int] = None
-    expiration_rfc3339: Optional[str] = None
-    data_quota_bytes: Optional[int] = None
-    max_unique_ips: Optional[int] = None
+    user_ad_tag: str | None = None
+    max_tcp_conns: int | None = None
+    expiration_rfc3339: str | None = None
+    data_quota_bytes: int | None = None
+    max_unique_ips: int | None = None
     current_connections: int
     active_unique_ips: int
-    active_unique_ips_list: List[str]
+    active_unique_ips_list: list[str]
     recent_unique_ips: int
-    recent_unique_ips_list: List[str]
+    recent_unique_ips_list: list[str]
     total_octets: int
     links: UserLinks
 
@@ -810,21 +810,21 @@ class UserInfo(BaseModel):
 # === Запросы на создание/обновление пользователя ===
 class CreateUserRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
-    secret: Optional[str] = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
-    user_ad_tag: Optional[str] = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
-    max_tcp_conns: Optional[int] = None
-    expiration_rfc3339: Optional[str] = None
-    data_quota_bytes: Optional[int] = None
-    max_unique_ips: Optional[int] = None
+    secret: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{32}$")
+    user_ad_tag: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{32}$")
+    max_tcp_conns: int | None = None
+    expiration_rfc3339: str | None = None
+    data_quota_bytes: int | None = None
+    max_unique_ips: int | None = None
 
 
 class PatchUserRequest(BaseModel):
-    secret: Optional[str] = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
-    user_ad_tag: Optional[str] = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
-    max_tcp_conns: Optional[int] = None
-    expiration_rfc3339: Optional[str] = None
-    data_quota_bytes: Optional[int] = None
-    max_unique_ips: Optional[int] = None
+    secret: str | None = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
+    user_ad_tag: str | None = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
+    max_tcp_conns: int | None = None
+    expiration_rfc3339: str | None = None
+    data_quota_bytes: int | None = None
+    max_unique_ips: int | None = None
 
 
 class CreateUserResponse(BaseModel):
@@ -834,7 +834,7 @@ class CreateUserResponse(BaseModel):
 
 # === RotateSecretRequest ===
 class RotateSecretRequest(BaseModel):
-    secret: Optional[str] = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
+    secret: str | None = Field(None, pattern=r"^[0-9a-fA-F]{32}$")
 
 
 # Для циклических ссылок (MinimalAllPayload ссылается на MeWritersData и DcStatusData)

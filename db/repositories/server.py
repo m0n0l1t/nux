@@ -1,12 +1,14 @@
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+
 from db.models import Server, Service
+
 
 class ServerRepository:
     @staticmethod
     async def get_active_servers(db: AsyncSession) -> list[Server]:
         result = await db.execute(select(Server).where(Server.is_active == True))
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     @staticmethod
     async def get_by_ip(db: AsyncSession, ip: str) -> Server | None:
@@ -35,5 +37,5 @@ class ServerRepository:
             load[server.ip] = count
 
         # Выбираем сервер с минимальной нагрузкой
-        best_ip = min(load, key=load.get)
+        best_ip = min(load, key=lambda ip: load[ip])
         return best_ip

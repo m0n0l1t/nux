@@ -1,4 +1,7 @@
+from contextlib import suppress
+
 from aiogram import Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     BufferedInputFile,
@@ -28,11 +31,17 @@ router = Router()
 
 @router.callback_query(lambda c: c.data == "wg")
 async def show_wg_options(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     # await callback.answer(reply_markup=get_wg_options())
     await callback.message.answer('опции NuxGuard', reply_markup=get_wg_options())
 
 @router.callback_query(lambda c: c.data == "proxy")
 async def show_proxy(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -57,7 +66,9 @@ async def show_proxy(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data == "wg_list")
 async def list_wg(callback: CallbackQuery):
-
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
@@ -88,6 +99,9 @@ async def list_wg(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data.startswith("download_"))
 async def download_config(callback: CallbackQuery):
+    if not isinstance(callback.message, Message) or not callback.data:
+        await callback.answer()
+        return
     service_id = int(callback.data.split("_")[1])
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
@@ -107,6 +121,9 @@ async def download_config(callback: CallbackQuery):
 
 @router.callback_query(lambda c: c.data.startswith("delete_wg_"))
 async def delete_wg(callback: CallbackQuery):
+    if not isinstance(callback.message, Message) or not callback.data:
+        await callback.answer()
+        return
     service_id = int(callback.data.split("_")[2])
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
@@ -117,16 +134,17 @@ async def delete_wg(callback: CallbackQuery):
         if svc:
             await WireGuardRepository.delete(db, svc)
             await callback.answer("✅ Услуга удалена", show_alert=True)
-            try:
+            with suppress(TelegramBadRequest):
                 await callback.message.delete()
-            except:
-                pass
         else:
             await callback.answer("Услуга не найдена", show_alert=True)
     await callback.answer()
 
 @router.callback_query(lambda c: c.data == "wg_create")
 async def create_wg_prompt(callback: CallbackQuery, state: FSMContext):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
     await callback.message.answer(
         "➕ <b>Создание NuxGuard</b>\n\n"
         "Введите название услуги:\n<i>(например, 'Мой сервер')</i>",
@@ -137,24 +155,27 @@ async def create_wg_prompt(callback: CallbackQuery, state: FSMContext):
 
 @router.message(CreateWGState.waiting_for_name)
 async def create_wg_name(message: Message, state: FSMContext):
+    from_user = message.from_user
+    if from_user is None or not message.text:
+        return
     name = message.text.strip()
     if not name:
         await message.answer("Название не может быть пустым. Попробуйте ещё раз.")
         return
     async with get_db_session() as db:
-        user = await UserRepository.get_by_telegram_id(db, message.from_user.id)
+        user = await UserRepository.get_by_telegram_id(db, from_user.id)
         if not user:
             await message.answer("Ошибка авторизации. Используйте /start")
             await state.clear()
             return
         try:
             logger.error('create_wg_name')
-            service = await WireGuardRepository.create(db, user.id, name)
+            await WireGuardRepository.create(db, user.id, name)
             await message.answer(
                 f"✅ <b>Услуга NuxGuard '{name}' создана!</b>\n\n",
                 parse_mode="HTML",
-                reply_markup=get_main_menu_kb(message.from_user.id)
+                reply_markup=get_main_menu_kb(from_user.id)
             )
-        except Exception as e:
-            await message.answer(f"❌ Ошибка создания: {str(e)}")
+        except Exception as e:  # noqa: BLE001 - показываем пользователю причину сбоя
+            await message.answer(f"❌ Ошибка создания: {e!s}")
     await state.clear()

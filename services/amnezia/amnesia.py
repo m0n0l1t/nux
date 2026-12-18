@@ -1,19 +1,21 @@
+from typing import Self
+
 import httpx
 
+from core.logger import logger
 from services.amnezia.models_amnesia import (
+    ActionResponse,
+    Backup,
+    BackupRequest,
     ClientsResponse,
     CreateClientRequest,
     CreateClientResponse,
-    UpdateClientRequest,
     DeleteClientRequest,
-    ActionResponse,
+    ErrorResponse,
     ServerInfo,
     ServerLoad,
-    Backup,
-    BackupRequest,
-    ErrorResponse,
+    UpdateClientRequest,
 )
-from core.logger import logger
 
 
 class AmnesiaAdminClient:
@@ -29,7 +31,7 @@ class AmnesiaAdminClient:
             timeout=self.timeout,
         )
 
-    async def __aenter__(self) -> "AmnesiaAdminClient":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
@@ -52,7 +54,7 @@ class AmnesiaAdminClient:
         try:
             err = ErrorResponse.model_validate(response.json())
             message = err.message
-        except Exception:
+        except ValueError:
             # Тело не JSON или не соответствует ErrorResponse — оставляем сырой текст
             logger.warning(
                 "Non-standard error response from API: status=%s body=%r",

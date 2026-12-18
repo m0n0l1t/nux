@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
-from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---- Auth Schemas ----
@@ -40,7 +40,7 @@ class ProxyServiceResponse(BaseModel):
     id: int
     name: str
     expiration_date: datetime
-    proxy_link: Optional[str]
+    proxy_link: str | None
     days_left: int
 
 
@@ -55,8 +55,8 @@ class WireGuardResponse(BaseModel):
     name: str
     expiration_date: datetime
     days_left: int
-    address: Optional[str] = None
-    public_key: Optional[str] = None
+    address: str | None = None
+    public_key: str | None = None
 
 
 class WireGuardListResponse(BaseModel):
@@ -64,34 +64,34 @@ class WireGuardListResponse(BaseModel):
     name: str
     expiration_date: datetime
     days_left: int
-    address: Optional[str]
-    public_key: Optional[str]
+    address: str | None
+    public_key: str | None
 
 
 # ---- Invite Schemas ----
 class InviteCreateRequest(BaseModel):
-    expires_at: Optional[datetime] = None
+    expires_at: datetime | None = None
 
 
 class InviteResponse(BaseModel):
     id: int
     code: str
     creator_user_id: int
-    used_by_user_id: Optional[int]
+    used_by_user_id: int | None
     created_at: datetime
-    used_at: Optional[datetime]
-    expires_at: Optional[datetime]
+    used_at: datetime | None
+    expires_at: datetime | None
 
 
 # ---- Admin Schemas ----
 class AdminInviteCreateRequest(BaseModel):
-    expires_at: Optional[datetime] = None
+    expires_at: datetime | None = None
     x_admin_uuid: str = Field(..., description="Admin UUID for authorization")
 
 
 class AdminTopUpRequest(BaseModel):
-    username: Optional[str] = None
-    user_id: Optional[int] = None
+    username: str | None = None
+    user_id: int | None = None
     amount_stars: float = Field(..., gt=0, description="Amount to add in Telegram Stars")
 
 
@@ -109,12 +109,12 @@ class BalanceResponse(BaseModel):
 class PaymentRecord(BaseModel):
     id: int
     user_id: int
-    telegram_payment_id: Optional[str]
+    telegram_payment_id: str | None
     amount_stars: float
     status: str
-    description: Optional[str]
+    description: str | None
     created_at: datetime
-    completed_at: Optional[datetime]
+    completed_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
 

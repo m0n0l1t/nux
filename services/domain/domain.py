@@ -1,6 +1,7 @@
-import sys
 import re
-from tmp import a
+
+from services.domain.tmp import a
+
 
 def parse_copy_line(line):
     match = re.match(r'COPY\s+(\w+)\s*\(([^)]+)\)\s+FROM\s+stdin;', line)
@@ -45,7 +46,7 @@ def main():
                     continue
                 values = data_line.split('\t')
                 sql_values = [convert_value(v) for v in values]
-                insert_stmt = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(sql_values)});"
+                insert_stmt = f"INSERT INTO {table} ({', '.join(columns or [])}) VALUES ({', '.join(sql_values)});"
                 inserts.append(insert_stmt)
                 i += 1
         else:

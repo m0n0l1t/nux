@@ -1,11 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 import os
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.schemas import (
+    AdminCreateUserRequest,
+    AdminInviteCreateRequest,
+    AdminTopUpRequest,
+    BalanceResponse,
+    InviteResponse,
+    RegisterResponse,
+)
 from db.database import get_db
 from db.models import User
-from core.schemas import AdminInviteCreateRequest, InviteResponse, AdminTopUpRequest, BalanceResponse
-from db.repositories import InviteRepository, UserRepository, PaymentRepository
+from db.repositories import InviteRepository, UserRepository
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -17,8 +27,8 @@ ADMIN_UUID = os.getenv("ADMIN_UUID") or os.getenv("ADMIN_UUID_DEV", "admin-secre
 @router.post("/invites", response_model=InviteResponse)
 async def admin_create_invite(
     request: AdminInviteCreateRequest,
-    x_admin_uuid: str = Header(alias="X-Admin-UUID"),
-    db: AsyncSession = Depends(get_db)
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     if x_admin_uuid != ADMIN_UUID:
         raise HTTPException(403, "Invalid admin UUID")
@@ -33,51 +43,49 @@ async def admin_create_invite(
 @router.post("/topup", response_model=BalanceResponse)
 async def admin_topup_balance(
     request: AdminTopUpRequest,
-    x_admin_uuid: str = Header(alias="X-Admin-UUID"),
-    db: AsyncSession = Depends(get_db)
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Админское начисление звёзд пользователю (для тестов)"""
     if x_admin_uuid != ADMIN_UUID:
         raise HTTPException(403, "Invalid admin UUID")
-    
+
     # Ищем пользователя по username или user_id
     user = None
     if request.username:
-        user = await UserRepository.get_by_username(db,request.username)
+        user = await UserRepository.get_by_username(db, request.username)
     elif request.user_id:
         user = await UserRepository.get_by_id(db, request.user_id)
-    
+
     if not user:
         raise HTTPException(404, "User not found")
 
     new_balance = await UserRepository.update_balance(db, user.id, request.amount_stars)
 
-    return BalanceResponse(balance_stars=new_balance, username=user.username)
+    return BalanceResponse(balance_stars=new_balance, username=user.username or "")
 
-
-from core.schemas import AdminCreateUserRequest, RegisterResponse
 
 @router.post("/create-first-user", response_model=RegisterResponse)
 async def create_first_user(
     request: AdminCreateUserRequest,
-    x_admin_uuid: str = Header(alias="X-Admin-UUID"),
-    db: AsyncSession = Depends(get_db)
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Создать первого пользователя без инвайта (только для настройки)"""
     if x_admin_uuid != ADMIN_UUID:
         raise HTTPException(403, "Invalid admin UUID")
-    
+
     # Проверяем что пользователей ещё нет
     result = await db.execute(select(User))
     users = result.scalars().all()
-    
+
     if len(users) > 0:
         raise HTTPException(400, "Пользователи уже существуют. Используйте /auth/register")
-    
+
     # Создаём пользователя
     user = await UserRepository.create(db, request.username, request.password, invite_code="admin")
-    
+
     # Начисляем тестовые звёзды
     await UserRepository.update_balance(db, user.id, 100)
-    
+
     return {"message": "First user created", "user_id": user.id}

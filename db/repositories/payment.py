@@ -1,6 +1,7 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import Payment
 from db.repositories.user import UserRepository
@@ -12,9 +13,9 @@ class PaymentRepository:
         db: AsyncSession,
         user_id: int,
         amount_stars: float,
-        telegram_payment_id: str = None,
+        telegram_payment_id: str | None = None,
         status: str = "pending",
-        description: str = None
+        description: str | None = None
     ) -> Payment:
         payment = Payment(
             user_id=user_id,
@@ -32,20 +33,20 @@ class PaymentRepository:
     async def complete(
         db: AsyncSession,
         payment_id: int,
-        telegram_payment_id: str = None
-    ) -> type[Payment] | None:
+        telegram_payment_id: str | None = None
+    ) -> Payment | None:
         payment = await db.get(Payment, payment_id)
         if payment:
             payment.status = "success"
             payment.telegram_payment_id = telegram_payment_id or payment.telegram_payment_id
-            payment.completed_at = datetime.utcnow()
+            payment.completed_at = datetime.now()
             await db.commit()
             await db.refresh(payment)
             await UserRepository.update_balance(db, payment.user_id, payment.amount_stars)
         return payment
 
     @staticmethod
-    async def fail(db: AsyncSession, payment_id: int) -> type[Payment] | None:
+    async def fail(db: AsyncSession, payment_id: int) -> Payment | None:
         payment = await db.get(Payment, payment_id)
         if payment:
             payment.status = "failed"
@@ -59,4 +60,4 @@ class PaymentRepository:
             .where(Payment.user_id == user_id)
             .order_by(Payment.created_at.desc())
         )
-        return result.scalars().all()
+        return list(result.scalars().all())

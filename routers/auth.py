@@ -1,9 +1,17 @@
+from datetime import datetime
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from db.database import get_db
-from core.schemas import UserRegisterRequest, UserLoginRequest, LinkCredentialsRequest, TokenResponse, RegisterResponse
-from datetime import datetime
 
+from core.schemas import (
+    LinkCredentialsRequest,
+    RegisterResponse,
+    TokenResponse,
+    UserLoginRequest,
+    UserRegisterRequest,
+)
+from db.database import get_db
 from db.repositories import InviteRepository, UserRepository
 
 router = APIRouter(tags=["Authentication"])
@@ -11,7 +19,7 @@ router = APIRouter(tags=["Authentication"])
 @router.post("/register", response_model=RegisterResponse)
 async def register(
     request: UserRegisterRequest,
-    db: AsyncSession = Depends(get_db)
+    db: Annotated[AsyncSession, Depends(get_db)]
 ):
     invite = await InviteRepository.get_by_code(db, request.invite_code)
     if not invite:
@@ -30,7 +38,7 @@ async def register(
 @router.post("/link-credentials", response_model=RegisterResponse)
 async def link_credentials(
     request: LinkCredentialsRequest,
-    db: AsyncSession = Depends(get_db)
+    db: Annotated[AsyncSession, Depends(get_db)]
 ):
     """Привязывает логин/пароль к пользователю, зарегистрированному через Telegram бота.
     Не создаёт нового пользователя — использует существующего по telegram_id."""
@@ -41,6 +49,7 @@ async def link_credentials(
     
     # Находим пользователя по invite_code (должен быть зарегистрирован через бота)
     from sqlalchemy import select
+
     from db.models import User
     result = await db.execute(
         select(User).where(User.invite_code_used == request.invite_code)
@@ -64,14 +73,17 @@ async def link_credentials(
     # Если инвайт ещё не помечен как использованный, помечаем
     if not invite.used_by_user_id:
         invite.used_by_user_id = user.id
-        invite.used_at = datetime.utcnow()
+        invite.used_at = datetime.now()
         await db.commit()
 
     
     return {"message": "Credentials linked successfully", "user_id": user.id}
 
 @router.post("/token", response_model=TokenResponse)
-async def login(request: UserLoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(
+    request: UserLoginRequest,
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
     user = await UserRepository.authenticate(db, request.username, request.password)
     if not user:
         raise HTTPException(401, "Invalid credentials")

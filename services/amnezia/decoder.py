@@ -1,10 +1,9 @@
-import json
 import base64
-import zlib
 import gzip
+import json
+import zlib
+
 from core.logger import logger
-
-
 
 
 def decode_vpn_config(vpn_uri: str, debug: bool = False) -> str:
@@ -45,7 +44,7 @@ def decode_vpn_config(vpn_uri: str, debug: bool = False) -> str:
                 logger.debug(f"Found zlib at pos {zlib_pos}")
             try:
                 data = zlib.decompress(data[zlib_pos:])
-            except Exception as e:
+            except zlib.error as e:
                 if debug:
                     logger.debug(f"zlib error: {e}")
 
@@ -60,7 +59,7 @@ def decode_vpn_config(vpn_uri: str, debug: bool = False) -> str:
                 logger.debug(f"Found gzip at pos {gzip_pos}")
             try:
                 data = gzip.decompress(data[gzip_pos:])
-            except Exception as e:
+            except (OSError, EOFError, zlib.error) as e:
                 if debug:
                     logger.debug(f"gzip error: {e}")
 
@@ -68,11 +67,12 @@ def decode_vpn_config(vpn_uri: str, debug: bool = False) -> str:
         if zlib_pos == -1 and gzip_pos == -1:
             try:
                 data = zlib.decompress(data)
-            except:
+            except zlib.error:
                 try:
                     data = gzip.decompress(data)
-                except:
-                    pass
+                except (OSError, EOFError, zlib.error) as e:
+                    if debug:
+                        logger.debug(f"decompression error: {e}")
 
         # Декодируем в текст
         text = data.decode('utf-8')
@@ -102,8 +102,9 @@ def decode_vpn_config(vpn_uri: str, debug: bool = False) -> str:
                                         if debug:
                                             logger.debug("Extracted config from containers[].awg.last_config.config")
                                         return last_config["config"]
-                                except:
-                                    pass
+                                except (TypeError, ValueError) as e:
+                                    if debug:
+                                        logger.debug(f"last_config parse error: {e}")
                 # 2. Альтернатива: прямой ключ "config" на верхнем уровне
                 if "config" in root:
                     if debug:
@@ -121,7 +122,7 @@ def decode_vpn_config(vpn_uri: str, debug: bool = False) -> str:
         else:
             # Это не JSON, скорее всего уже конфигурация
             return text
-    except Exception as e:
+    except (ValueError, KeyError, IndexError, TypeError, OSError) as e:
         logger.error(f"Decoding error: {e}")
         return vpn_uri
 
@@ -132,10 +133,10 @@ def awg2(raw: str) -> str:
     # 3. Парсим внешний JSON
     try:
         outer = json.loads(raw)
-    except json.JSONDecodeError as e:
+    except json.JSONDecodeError:
         print("Ошибка парсинга JSON. Проверьте, что строка содержит корректный JSON.")
         print("Первые 100 символов строки:", repr(raw[:100]))
-        raise e
+        raise
 
     # 4. Извлекаем last_config
     last_config_str = outer['containers'][0]['awg']['last_config']

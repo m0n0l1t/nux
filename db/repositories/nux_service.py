@@ -1,7 +1,10 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
 from datetime import datetime
+
+from sqlalchemy import and_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from db.models import Service, User
+
 
 class ServiceRepository:
     @staticmethod
@@ -27,7 +30,7 @@ class ServiceRepository:
             .where(Service.user_id == user_id)
             .order_by(Service.created_at.desc())
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     @staticmethod
     async def get_by_telegram_id(db: AsyncSession, telegram_id: int, service_type: str) -> list[Service]:
@@ -39,7 +42,7 @@ class ServiceRepository:
             .order_by(Service.created_at.desc())
 
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     @staticmethod
     async def update(db: AsyncSession, service: Service, **kwargs) -> Service:
