@@ -196,3 +196,41 @@ async def test_invites_list_edits_message(mocker):
 
     assert await invites_module._render_invites(_callback(), 0) is True
     answer.assert_not_awaited()
+
+
+async def test_create_invite_edits_message_and_has_back_button(mocker):
+    """«✨ Создать инвайт» перерисовывает список в том же сообщении."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    answer = mocker.patch.object(Message, "answer", AsyncMock())
+    mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        invites_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1, invite_quota=None)),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository,
+        "get_by_creator",
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    code="abc-123", used_by_user_id=None, created_at=None
+                )
+            ]
+        ),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository,
+        "create",
+        AsyncMock(return_value=SimpleNamespace(code="abc-123")),
+    )
+    callback = _callback()
+
+    await invites_module.create_invite_cmd(callback)
+
+    edit.assert_awaited_once()
+    answer.assert_not_awaited()
+    assert "abc-123" in edit.await_args.args[0]
+    markup = edit.await_args.kwargs["reply_markup"]
+    assert {"create_invite", "back_to_menu"} <= _callbacks(markup)
+    callback.answer.assert_awaited_once()
