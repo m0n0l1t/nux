@@ -1,4 +1,14 @@
-from . import start, menu, balance, services, instructions, invites, cancel, admin, chat_member
+from . import (
+    admin,
+    balance,
+    cancel,
+    chat_member,
+    instructions,
+    invites,
+    menu,
+    services,
+    start,
+)
 
 
 def register_all_handlers(dp):

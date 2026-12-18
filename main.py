@@ -1,22 +1,27 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, FileResponse
-from fastapi.templating import Jinja2Templates
+
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from core.logger import logger
-from db.database import init_db, AsyncSessionLocal
+from db.database import init_db
 from routers import (
+    admin_router,
     auth_router,
+    billing_router,
+    invites_router,
     proxy_router,
     wireguard_router,
-    invites_router,
-    admin_router,
-    billing_router,
 )
 from services.bot.bot import init_bot
+
+load_dotenv()
 
 
 class NoCacheMiddleware(BaseHTTPMiddleware):
@@ -31,54 +36,19 @@ class NoCacheMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
     await init_db()
     logger.info("✅ Database initialized")
 
     # Запускаем бота в фоновой задаче
     tg_bot, dp = await init_bot()
-
-    # Создаём задачу для polling бота
     bot_task = asyncio.create_task(dp.start_polling(tg_bot))
     logger.info("✅ Telegram bot started")
-
-    # Запускаем фоновую задачу для проверки просроченных услуг
-    async def check_expired_services():
-        """Фоновая задача для проверки и продления просроченных услуг"""
-        return
-
-        while True:
-            try:
-                async with AsyncSessionLocal() as session:
-                    expired_services = await crud.get_expired_wireguard_services(session)
-                    for service in expired_services:
-                        logger.info(f"Checking expired service {service.id} for user {service.user_id}")
-                        renewed = await crud.check_and_renew_wireguard(session, service)
-                        if renewed:
-                            logger.info(f"Service {service.id} renewed")
-                        else:
-                            logger.info(f"Service {service.id} deactivated (insufficient balance)")
-            except Exception as e:
-                logger.error(f"Error in expired services check: {e}")
-
-            # Проверяем каждые 6 часов
-            await asyncio.sleep(6 * 60 * 60)
-
-    expired_check_task = asyncio.create_task(check_expired_services())
-    logger.info("✅ Expired services checker started")
 
     yield
 
     # Shutdown
-    logger.info("🛑 Shutting down background tasks...")
-    expired_check_task.cancel()
-    try:
-        await expired_check_task
-    except asyncio.CancelledError:
-        pass
-
     logger.info("🛑 Shutting down Telegram bot...")
-    tg_bot.session.close()
+    await tg_bot.session.close()
     bot_task.cancel()
     try:
         await bot_task
@@ -123,9 +93,5 @@ async def root():
 @app.get("/config/bot")
 async def get_bot_config():
     """Возвращает конфиг для фронтенда (username бота)"""
-    import os
-    from dotenv import load_dotenv
-    load_dotenv()
-
     bot_username = os.getenv("BOT_USERNAME", "your_bot")
     return {"bot_username": bot_username}

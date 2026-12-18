@@ -1,7 +1,8 @@
-import os
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.orm import declarative_base
+from collections.abc import AsyncGenerator
+
 from dotenv import load_dotenv
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import declarative_base
 
 from core.config import DATABASE_URL
 
@@ -13,16 +14,15 @@ AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 Base = declarative_base()
 
-async def get_db() -> AsyncSession:
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
         yield session
 
 
 async def init_db():
     """Применяем миграции Alembic вместо create_all"""
-    import subprocess
-    import sys
     import asyncio
+    import sys
 
     # Путь к python в venv
     venv_python = sys.executable
@@ -34,7 +34,7 @@ async def init_db():
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE
         )
-        stdout, stderr = await process.communicate()
+        _, stderr = await process.communicate()
 
         if process.returncode == 0:
             import logging

@@ -1,11 +1,11 @@
 import os
+
 from dotenv import load_dotenv
-from typing import Optional
 
 load_dotenv()
 
 
-def get_required_env(key: str, default: Optional[str] = None) -> str:
+def get_required_env(key: str, default: str | None = None) -> str:
     """Получение обязательной переменной окружения"""
     value = os.getenv(key, default)
     if value is None:

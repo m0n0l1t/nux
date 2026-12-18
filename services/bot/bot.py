@@ -3,15 +3,13 @@ import asyncio
 
 from aiogram import Bot, Dispatcher
 
-from services.bot.handlers import register_all_handlers
-from db.database import engine, Base
+from db.database import Base, engine
 from services.bot.config import BOT_TOKEN
+from services.bot.handlers import register_all_handlers
 
 
-
-
-async def init_bot() -> Dispatcher:
-    """Инициализирует и настраивает бота, возвращает Dispatcher"""
+async def init_bot() -> tuple[Bot, Dispatcher]:
+    """Инициализирует и настраивает бота, возвращает пару (Bot, Dispatcher)."""
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher()
     register_all_handlers(dp)
@@ -24,8 +22,8 @@ async def _init_db():
 
 async def start_polling():
     """Запускает поллинг (для отдельного процесса)"""
-    dp = await init_bot()
-    await dp.start_polling(dp.bot)
+    bot, dp = await init_bot()
+    await dp.start_polling(bot)
 
 def run_bot():
     """Синхронная обёртка для удобного вызова из внешнего кода"""

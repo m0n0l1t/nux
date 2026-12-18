@@ -1,6 +1,7 @@
-from contextlib import asynccontextmanager
-from db.database import AsyncSessionLocal
 import logging
+from contextlib import asynccontextmanager
+
+from db.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 

@@ -1,8 +1,8 @@
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from db.models import User
 from core.auth import hash_password, verify_password
+from db.models import User
 
 
 class UserRepository:
@@ -18,7 +18,8 @@ class UserRepository:
 
     @staticmethod
     async def get_by_invite(db: AsyncSession, code: str) -> User | None:
-        from db.repositories.invite import InviteRepository  # избегаем циклического импорта
+        # избегаем циклического импорта
+        from db.repositories.invite import InviteRepository
         invite = await InviteRepository.get_by_code(db, code)
         if not invite:
             return None
@@ -35,7 +36,7 @@ class UserRepository:
         db: AsyncSession,
         username: str,
         password: str,
-        invite_code: str = None
+        invite_code: str | None = None
     ) -> User:
         hashed = hash_password(password)
         user = User(username=username, hashed_password=hashed, invite_code_used=invite_code)

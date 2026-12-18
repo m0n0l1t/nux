@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta
-from jose import jwt, JWTError, ExpiredSignatureError
-from passlib.context import CryptContext
+
 from fastapi import Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jose import ExpiredSignatureError, JWTError, jwt
+from passlib.context import CryptContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import ACCESS_TOKEN_EXPIRE_MINUTES, ALGORITHM, SECRET_KEY
 from db.database import get_db
-
 
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 security = HTTPBearer()
@@ -41,8 +41,9 @@ async def get_current_user(
             raise HTTPException(401, "Invalid token")
     except (JWTError, ExpiredSignatureError):
         raise HTTPException(401, "Invalid or expired token")
-    from db.crud import get_user_by_id
-    user = await get_user_by_id(int(user_id), db)
+    # локальный импорт, чтобы избежать циклической зависимости auth <-> repositories.user
+    from db.repositories.user import UserRepository
+    user = await UserRepository.get_by_id(db, int(user_id))
     if not user or not user.is_active:
         raise HTTPException(401, "User inactive or not found")
     return user
