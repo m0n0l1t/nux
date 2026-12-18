@@ -234,3 +234,36 @@ async def test_create_invite_edits_message_and_has_back_button(mocker):
     markup = edit.await_args.kwargs["reply_markup"]
     assert {"create_invite", "back_to_menu"} <= _callbacks(markup)
     callback.answer.assert_awaited_once()
+
+
+async def test_wg_create_error_is_html_escaped(mocker):
+    """Текст исключения не должен ломать HTML-разметку сообщения."""
+    services_module = handlers.services
+    message = MagicMock()
+    message.text = "Мой сервер"
+    message.from_user = MagicMock(id=1)
+    message.bot = MagicMock()
+    message.answer = AsyncMock()
+    state = MagicMock()
+    state.clear = AsyncMock()
+
+    mocker.patch.object(
+        services_module, "get_db_session", return_value=_async_ctx(AsyncMock())
+    )
+    mocker.patch.object(
+        services_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1)),
+    )
+    mocker.patch.object(
+        services_module.WireGuardRepository,
+        "create",
+        AsyncMock(side_effect=RuntimeError("<class 'asyncpg.Error'>: boom")),
+    )
+    screen = mocker.patch.object(services_module, "show_saved_screen", AsyncMock())
+
+    await services_module.create_wg_name(message, state)
+
+    text = screen.await_args.args[2]
+    assert "<class" not in text
+    assert "&lt;class" in text

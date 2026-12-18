@@ -52,7 +52,11 @@ class WireGuardRepository:
                 )
             )
 
-            expiration = datetime.now(UTC) + timedelta(
+            # Колонка `services.expiration_date` — `TIMESTAMP WITHOUT TIME ZONE`,
+            # а asyncpg не умеет писать aware datetime в naive-колонку
+            # ("can't subtract offset-naive and offset-aware datetimes").
+            # Поэтому храним naive UTC, как и остальные даты в моделях.
+            expiration = datetime.now(UTC).replace(tzinfo=None) + timedelta(
                 days=expiration_days
             )
 

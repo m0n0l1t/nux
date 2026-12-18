@@ -1,3 +1,5 @@
+from html import escape
+
 from aiogram import Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
@@ -288,10 +290,12 @@ async def create_wg_name(message: Message, state: FSMContext):
             )
         except Exception as e:  # noqa: BLE001 - показываем пользователю причину сбоя
             logger.error(f"WireGuard create error: {e}")
+            # Текст ошибки может содержать угловые скобки (например,
+            # "<class 'asyncpg.Error'>") и ломает HTML-разметку сообщения.
             await show_saved_screen(
                 state,
                 message.bot,
-                f"❌ Ошибка создания: {e!s}",
+                f"❌ Ошибка создания: {escape(str(e)[:300])}",
                 get_back_kb("wg"),
                 fallback=message,
             )
