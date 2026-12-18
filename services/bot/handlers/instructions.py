@@ -61,7 +61,7 @@ async def help_guard(callback: CallbackQuery):
         "<b>Как создать:</b>\n"
         "1️⃣ Войдите в личный кабинет или бота\n"
         "2️⃣ Нажмите '➕ Создать'\n"
-        "3️⃣ Введите название и скачайте конфиг\n\n"
+        "3️⃣ Скачайте конфиг — название придумаем сами\n\n"
         "<b>Как подключить:</b>\n"
         "• Windows/macOS/Linux: WireGuard клиент\n"
         "• Android/iOS: AmneziaWG или WireGuard приложение\n"

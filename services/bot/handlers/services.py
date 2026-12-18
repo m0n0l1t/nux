@@ -19,14 +19,11 @@ from db.repositories import (
 )
 from services.amnezia.wireguard_models import parse_connection_info
 from services.bot.keyboards import get_back_kb, get_wg_options
-from services.bot.states import CreateWGState
 from services.bot.utils.db_helpers import get_db_session, logger
 from services.bot.utils.navigation import (
     page_from_callback,
     paginate,
     pagination_row,
-    remember_screen,
-    show_saved_screen,
     show_screen,
 )
 
@@ -243,57 +240,32 @@ async def delete_wg(callback: CallbackQuery):
 
 
 @router.callback_query(lambda c: c.data == "wg_create")
-async def create_wg_prompt(callback: CallbackQuery, state: FSMContext):
+async def create_wg(callback: CallbackQuery):
+    """Создаёт конфиг сразу с забавным названием — вводить его не нужно."""
     if not isinstance(callback.message, Message):
         await callback.answer()
         return
-    # Возвращаемся в этот же экран после ввода названия
-    await remember_screen(state, callback.message)
-    await show_screen(
-        callback,
-        "➕ <b>Создание NuxGuard</b>\n\n"
-        "Введите название услуги:\n<i>(например, 'Мой сервер')</i>\n\n"
-        "Отмена — /cancel",
-        get_back_kb("wg"),
-    )
-    await state.set_state(CreateWGState.waiting_for_name)
-    await callback.answer()
-
-
-@router.message(CreateWGState.waiting_for_name)
-async def create_wg_name(message: Message, state: FSMContext):
-    from_user = message.from_user
-    if from_user is None or not message.text:
-        return
-    name = message.text.strip()
-    if not name:
-        await message.answer("Название не может быть пустым. Попробуйте ещё раз.")
-        return
     async with get_db_session() as db:
-        user = await UserRepository.get_by_telegram_id(db, from_user.id)
+        user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
         if not user:
-            await message.answer("Ошибка авторизации. Используйте /start")
-            await state.clear()
+            await callback.answer("Авторизуйтесь через /start", show_alert=True)
             return
         try:
-            await WireGuardRepository.create(db, user.id, name)
-            await show_saved_screen(
-                state,
-                message.bot,
-                f"✅ <b>Услуга NuxGuard '{name}' создана!</b>\n\n"
-                f"Выберите действие:",
-                get_wg_options(),
-                fallback=message,
-            )
-        except Exception as e:  # noqa: BLE001 - показываем пользователю причину сбоя
+            svc = await WireGuardRepository.create(db, user.id)
+        except Exception as e:  # noqa: BLE001 - ошибка внешнего API Amnesia
             logger.error(f"WireGuard create error: {e}")
             # Текст ошибки может содержать угловые скобки (например,
             # "<class 'asyncpg.Error'>") и ломает HTML-разметку сообщения.
-            await show_saved_screen(
-                state,
-                message.bot,
+            await show_screen(
+                callback,
                 f"❌ Ошибка создания: {escape(str(e)[:300])}",
                 get_back_kb("wg"),
-                fallback=message,
             )
-    await state.clear()
+        else:
+            await show_screen(
+                callback,
+                f"✅ <b>Конфиг «{escape(svc.name)}» создан!</b>\n\n"
+                "Выберите действие:",
+                get_wg_options(),
+            )
+    await callback.answer()

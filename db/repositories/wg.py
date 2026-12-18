@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import AMNESIA_API_KEY, AMNESIA_URL
 from core.logger import logger
+from core.names import generate_unique_config_name
 from db.models import Server, Service
 from db.repositories.nux_service import ServiceRepository
 from db.repositories.server import ServerRepository
@@ -47,12 +48,28 @@ class WireGuardRepository:
         }
 
     @staticmethod
+    async def _generate_name(db: AsyncSession, user_id: int) -> str:
+        """Забавное название, не повторяющее уже выданные конфиги пользователя."""
+        services = await ServiceRepository.get_by_user(db, user_id)
+        existing = [
+            service.name
+            for service in services
+            if service.service_type == "wireguard" and service.name
+        ]
+        return generate_unique_config_name(existing)
+
+    @staticmethod
     async def create(
         db: AsyncSession,
         user_id: int,
-        name: str,
+        name: str | None = None,
         expiration_days: int = 30,
     ) -> Service:
+        # Название необязательно: пустое заменяем сгенерированным
+        name = (name or "").strip() or await WireGuardRepository._generate_name(
+            db, user_id
+        )
+
         # 1. Выбираем сервер с минимальной нагрузкой
         server_ip = await ServerRepository.select_best_server(db)
         server = await ServerRepository.get_by_ip(db, server_ip)

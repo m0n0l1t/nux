@@ -100,6 +100,41 @@ async def test_create_stores_naive_expiration_date(mocker):
     assert timedelta(days=29, hours=23) < expiration - now < timedelta(days=30, hours=1)
 
 
+async def test_create_generates_name_when_missing(mocker):
+    """Имя можно не передавать — репозиторий подберёт забавное само."""
+    amnesia = _amnesia_client()
+    mocker.patch("db.repositories.wg.AMNESIA_URL", "https://amnesia.test/")
+    mocker.patch("db.repositories.wg.AMNESIA_API_KEY", "test-key")
+    mocker.patch("db.repositories.wg.AmnesiaAdminClient", return_value=amnesia)
+    mocker.patch.object(
+        ServerRepository, "select_best_server", AsyncMock(return_value="195.63.134.178")
+    )
+    _mock_server_lookup(mocker)
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_user",
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(name="Хитрый Барсук", service_type="wireguard"),
+                SimpleNamespace(name="tester_proxy", service_type="proxy"),
+            ]
+        ),
+    )
+    generate = mocker.patch(
+        "db.repositories.wg.generate_unique_config_name",
+        return_value="Уютный Лемур",
+    )
+    create_mock = mocker.patch.object(ServiceRepository, "create", AsyncMock())
+
+    await WireGuardRepository.create(MagicMock(), user_id=1)
+
+    # В генератор попадают только имена существующих WG-конфигов
+    generate.assert_called_once_with(["Хитрый Барсук"])
+    request: CreateClientRequest = amnesia.create_client.await_args.args[0]
+    assert request.clientName == "Уютный Лемур"
+    assert create_mock.await_args.kwargs["name"] == "Уютный Лемур"
+
+
 async def test_create_sends_amneziawg3_protocol(mocker):
     """Протокол фиксирован в одном месте — регрессия на случай смены значения."""
     amnesia = _amnesia_client()

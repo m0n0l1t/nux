@@ -21,11 +21,14 @@ router = APIRouter(prefix="/wireguard", tags=["WireGuard"])
 
 @router.post("", response_model=WireGuardResponse)
 async def create_wireguard(
-    request: WireGuardCreateRequest,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    request: WireGuardCreateRequest | None = None,
 ):
-    svc = await WireGuardRepository.create(db, current_user.id, request.name)
+    # Без названия репозиторий придумает забавное сам
+    svc = await WireGuardRepository.create(
+        db, current_user.id, request.name if request else None
+    )
     address, public_key = parse_connection_info(svc.link)
     return WireGuardResponse(
         id=svc.id,

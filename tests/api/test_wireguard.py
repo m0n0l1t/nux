@@ -96,6 +96,35 @@ async def test_create_wireguard_service_without_link(client, mocker):
     assert response.json()["public_key"] is None
 
 
+async def test_create_wireguard_service_without_name(client, mocker):
+    """Без имени репозиторий генерирует забавное название."""
+    create_mock = mocker.patch.object(
+        WireGuardRepository,
+        "create",
+        AsyncMock(return_value=_service(name="Хитрый Барсук")),
+    )
+
+    response = await client.post("/wireguard", json={})
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Хитрый Барсук"
+    assert create_mock.await_args.args[2] is None
+
+
+async def test_create_wireguard_service_without_body(client, mocker):
+    """Тело запроса необязательно — конфиг можно создать одним POST."""
+    mocker.patch.object(
+        WireGuardRepository,
+        "create",
+        AsyncMock(return_value=_service(name="Сонный Енот")),
+    )
+
+    response = await client.post("/wireguard")
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Сонный Енот"
+
+
 async def test_list_wireguard_services(client, mocker):
     mocker.patch.object(
         ServiceRepository,

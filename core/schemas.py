@@ -47,7 +47,12 @@ class ProxyServiceResponse(BaseModel):
 
 # ---- WireGuard Schemas ----
 class WireGuardCreateRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=100, description="Service name")
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="Название услуги; если не задано — сгенерируем забавное",
+    )
 
 
 class WireGuardResponse(BaseModel):

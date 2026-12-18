@@ -361,20 +361,17 @@ async function loadWireGuard() {
 async function createWireguard() {
     const name = document.getElementById('wgName').value.trim();
     
-    if (!name) {
-        alert('Введите название');
-        return;
-    }
-    
     setLoading('createWgBtn', true);
     
     try {
-        await apiCall('/wireguard', {
+        // Название необязательно: пустое — сервер придумает забавное сам
+        const data = await apiCall('/wireguard', {
             method: 'POST',
-            body: JSON.stringify({ name })
+            body: JSON.stringify(name ? { name } : {})
         });
         
-        document.getElementById('createResult').innerHTML = '<span style="color:green">Услуга создана</span>';
+        document.getElementById('createResult').innerHTML =
+            `<span style="color:green">Услуга «${escapeHtml(data.name)}» создана</span>`;
         loadWireGuard();
         document.getElementById('wgName').value = '';
         

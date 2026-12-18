@@ -236,17 +236,39 @@ async def test_create_invite_edits_message_and_has_back_button(mocker):
     callback.answer.assert_awaited_once()
 
 
+async def test_wg_create_generates_name_and_edits_message(mocker):
+    """Кнопка «Создать» не спрашивает имя — оно генерируется само."""
+    services_module = handlers.services
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    mocker.patch.object(
+        services_module, "get_db_session", return_value=_async_ctx(AsyncMock())
+    )
+    mocker.patch.object(
+        services_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1)),
+    )
+    create = mocker.patch.object(
+        services_module.WireGuardRepository,
+        "create",
+        AsyncMock(return_value=_service(1)),
+    )
+    callback = _callback()
+
+    await services_module.create_wg(callback)
+
+    # Имя не передаём — репозиторий подберёт его сам
+    assert create.await_args.args[1] == 1
+    assert len(create.await_args.args) == 2
+    edit.assert_awaited_once()
+    assert "svc-1" in edit.await_args.args[0]
+    callback.answer.assert_awaited_once()
+
+
 async def test_wg_create_error_is_html_escaped(mocker):
     """Текст исключения не должен ломать HTML-разметку сообщения."""
     services_module = handlers.services
-    message = MagicMock()
-    message.text = "Мой сервер"
-    message.from_user = MagicMock(id=1)
-    message.bot = MagicMock()
-    message.answer = AsyncMock()
-    state = MagicMock()
-    state.clear = AsyncMock()
-
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
     mocker.patch.object(
         services_module, "get_db_session", return_value=_async_ctx(AsyncMock())
     )
@@ -260,10 +282,10 @@ async def test_wg_create_error_is_html_escaped(mocker):
         "create",
         AsyncMock(side_effect=RuntimeError("<class 'asyncpg.Error'>: boom")),
     )
-    screen = mocker.patch.object(services_module, "show_saved_screen", AsyncMock())
+    callback = _callback()
 
-    await services_module.create_wg_name(message, state)
+    await services_module.create_wg(callback)
 
-    text = screen.await_args.args[2]
+    text = edit.await_args.args[0]
     assert "<class" not in text
     assert "&lt;class" in text
