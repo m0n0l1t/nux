@@ -10,7 +10,8 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from core.logger import logger
-from db.database import init_db
+from db.database import AsyncSessionLocal, init_db
+from db.init_servers import init_servers
 from routers import (
     admin_router,
     auth_router,
@@ -41,6 +42,12 @@ async def lifespan(app: FastAPI):
 
     # Запускаем бота в фоновой задаче
     tg_bot, dp = await init_bot()
+
+    # Серверы из SERVERS_IP_LIST — без них не выбрать сервер при создании NuxGuard.
+    # Делаем после init_bot: он гарантирует наличие таблиц (create_all).
+    async with AsyncSessionLocal() as session:
+        await init_servers(session)
+
     bot_task = asyncio.create_task(dp.start_polling(tg_bot))
     logger.info("✅ Telegram bot started")
 
