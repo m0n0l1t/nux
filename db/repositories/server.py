@@ -16,6 +16,41 @@ class ServerRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
+    async def get_all_with_load(db: AsyncSession) -> list[tuple[Server, int]]:
+        """Все серверы с количеством активных услуг на каждом."""
+        result = await db.execute(
+            select(Server, func.count(Service.id))
+            .outerjoin(
+                Service,
+                (Service.server_ip == Server.ip) & (Service.is_active == True),
+            )
+            .group_by(Server.id)
+            .order_by(Server.id)
+        )
+        return [(server, count) for server, count in result.all()]
+
+    @staticmethod
+    async def upsert(
+        db: AsyncSession,
+        ip: str,
+        max_services: int = 100,
+        is_active: bool = True,
+    ) -> Server:
+        """Создаёт сервер или обновляет существующий по IP."""
+        server = await ServerRepository.get_by_ip(db, ip)
+        if server is None:
+            server = Server(
+                ip=ip, max_services=max_services, is_active=is_active
+            )
+            db.add(server)
+        else:
+            server.max_services = max_services
+            server.is_active = is_active
+        await db.commit()
+        await db.refresh(server)
+        return server
+
+    @staticmethod
     async def select_best_server(db: AsyncSession) -> str:
         """
         Выбирает IP сервера с наименьшим количеством активных сервисов.

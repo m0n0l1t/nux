@@ -12,10 +12,12 @@ from core.schemas import (
     BalanceResponse,
     InviteResponse,
     RegisterResponse,
+    ServerResponse,
+    ServerUpsertRequest,
 )
 from db.database import get_db
 from db.models import User
-from db.repositories import InviteRepository, UserRepository
+from db.repositories import InviteRepository, ServerRepository, UserRepository
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -89,3 +91,50 @@ async def create_first_user(
     await UserRepository.update_balance(db, user.id, 100)
 
     return {"message": "First user created", "user_id": user.id}
+
+
+@router.get("/servers", response_model=list[ServerResponse])
+async def admin_list_servers(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Список серверов с нагрузкой — показывает, есть ли кому выдавать услуги."""
+    if x_admin_uuid != ADMIN_UUID:
+        raise HTTPException(403, "Invalid admin UUID")
+
+    rows = await ServerRepository.get_all_with_load(db)
+    return [
+        ServerResponse(
+            id=server.id,
+            ip=server.ip,
+            max_services=server.max_services,
+            is_active=server.is_active,
+            active_services=count,
+        )
+        for server, count in rows
+    ]
+
+
+@router.post("/servers", response_model=ServerResponse)
+async def admin_upsert_server(
+    request: ServerUpsertRequest,
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Добавить или обновить сервер — работает без доступа к БД и .env."""
+    if x_admin_uuid != ADMIN_UUID:
+        raise HTTPException(403, "Invalid admin UUID")
+
+    ip = request.ip.strip()
+    if not ip:
+        raise HTTPException(400, "IP сервера не может быть пустым")
+
+    server = await ServerRepository.upsert(
+        db, ip, max_services=request.max_services, is_active=request.is_active
+    )
+    return ServerResponse(
+        id=server.id,
+        ip=server.ip,
+        max_services=server.max_services,
+        is_active=server.is_active,
+    )

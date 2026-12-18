@@ -100,6 +100,21 @@ class AdminCreateUserRequest(BaseModel):
     password: str = Field(..., min_length=6)
 
 
+# ---- Server Schemas ----
+class ServerResponse(BaseModel):
+    id: int
+    ip: str
+    max_services: int
+    is_active: bool
+    active_services: int = 0  # сколько активных услуг на сервере
+
+
+class ServerUpsertRequest(BaseModel):
+    ip: str = Field(..., min_length=1, max_length=50, description="IP-адрес сервера")
+    max_services: int = Field(100, ge=1, description="Лимит услуг на сервере")
+    is_active: bool = Field(True, description="Участвует ли сервер в выборе для новых услуг")
+
+
 # ---- Billing Schemas ----
 class BalanceResponse(BaseModel):
     balance_stars: float

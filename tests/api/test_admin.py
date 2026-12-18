@@ -4,7 +4,7 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from db.repositories import InviteRepository, UserRepository
+from db.repositories import InviteRepository, ServerRepository, UserRepository
 
 INVITE_BODY = {"expires_at": None, "x_admin_uuid": "test-admin-uuid"}
 
@@ -106,3 +106,90 @@ async def test_create_first_user_success(client, db_session, mocker):
 
     assert response.status_code == 200
     assert response.json() == {"message": "First user created", "user_id": 1}
+
+
+async def test_admin_servers_requires_valid_uuid(client):
+    response = await client.get("/admin/servers", headers={"X-Admin-UUID": "wrong"})
+
+    assert response.status_code == 403
+
+
+async def test_admin_list_servers(client, mocker):
+    mocker.patch.object(
+        ServerRepository,
+        "get_all_with_load",
+        AsyncMock(
+            return_value=[
+                (
+                    SimpleNamespace(
+                        id=1, ip="10.0.0.1", max_services=100, is_active=True
+                    ),
+                    3,
+                ),
+                (
+                    SimpleNamespace(
+                        id=2, ip="10.0.0.2", max_services=100, is_active=False
+                    ),
+                    0,
+                ),
+            ]
+        ),
+    )
+
+    response = await client.get(
+        "/admin/servers", headers={"X-Admin-UUID": "test-admin-uuid"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": 1,
+            "ip": "10.0.0.1",
+            "max_services": 100,
+            "is_active": True,
+            "active_services": 3,
+        },
+        {
+            "id": 2,
+            "ip": "10.0.0.2",
+            "max_services": 100,
+            "is_active": False,
+            "active_services": 0,
+        },
+    ]
+
+
+async def test_admin_upsert_server(client, mocker):
+    upsert = AsyncMock(
+        return_value=SimpleNamespace(
+            id=7, ip="9.9.9.9", max_services=50, is_active=True
+        )
+    )
+    mocker.patch.object(ServerRepository, "upsert", upsert)
+
+    response = await client.post(
+        "/admin/servers",
+        json={"ip": " 9.9.9.9 ", "max_services": 50},
+        headers={"X-Admin-UUID": "test-admin-uuid"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 7,
+        "ip": "9.9.9.9",
+        "max_services": 50,
+        "is_active": True,
+        "active_services": 0,
+    }
+    # IP проверили на пробелы перед записью в БД
+    assert upsert.await_args.args[1] == "9.9.9.9"
+
+
+async def test_admin_upsert_server_rejects_blank_ip(client):
+    response = await client.post(
+        "/admin/servers",
+        json={"ip": "   "},
+        headers={"X-Admin-UUID": "test-admin-uuid"},
+    )
+
+    assert response.status_code == 400
