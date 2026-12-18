@@ -12,3 +12,7 @@ __pycache__/
 /services/domain/tmp.py
 /services/telemt/telemt_example.py
 /migrations/versions/
+
+# Локальные правила и скилы AI-агента (не шарим через гит)
+/.agents/
+/AGENTS.md
