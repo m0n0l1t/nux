@@ -91,6 +91,41 @@ async def test_download_config(client, mocker):
     assert "attachment" in response.headers["content-disposition"]
 
 
+def test_with_endpoint_host_keeps_port():
+    config = WireGuardConfig.from_str(_config())
+
+    patched = config.with_endpoint_host("91.212.150.69")
+
+    assert patched.peer.endpoint == "91.212.150.69:51820"
+    # исходный конфиг не меняется
+    assert config.peer.endpoint == "vpn.example.com:51820"
+
+
+async def test_download_config_substitutes_endpoint(client, mocker):
+    """При заданном WG_CONFIG_ENDPOINT_HOST клиент получает адрес входного сервера."""
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=_service()))
+    mocker.patch(
+        "services.amnezia.wireguard_models.WG_CONFIG_ENDPOINT_HOST",
+        "91.212.150.69",
+    )
+
+    response = await client.get("/wireguard/3/config")
+
+    assert response.status_code == 200
+    assert "Endpoint = 91.212.150.69:51820" in response.text
+
+
+async def test_download_config_without_substitution(client, mocker):
+    """Без WG_CONFIG_ENDPOINT_HOST остаётся endpoint из конфига Amnesia."""
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=_service()))
+    mocker.patch("services.amnezia.wireguard_models.WG_CONFIG_ENDPOINT_HOST", "")
+
+    response = await client.get("/wireguard/3/config")
+
+    assert response.status_code == 200
+    assert "Endpoint = vpn.example.com:51820" in response.text
+
+
 async def test_download_config_not_found(client, mocker):
     mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=None))
 

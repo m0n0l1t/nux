@@ -2,6 +2,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from core.config import WG_CONFIG_ENDPOINT_HOST
 from services.amnezia.decoder import decode_vpn_config
 
 
@@ -239,10 +240,32 @@ class WireGuardConfig(BaseModel):
 
         return "\n".join(lines)
 
+    def with_endpoint_host(self, host: str) -> 'WireGuardConfig':
+        """Копия конфига с подменённым хостом в Endpoint пира (порт сохраняется)."""
+        old_host, sep, port = self.peer.endpoint.rpartition(":")
+        if not sep or not old_host:
+            return self
+        peer = self.peer.model_copy(update={"endpoint": f"{host}:{port}"})
+        return self.model_copy(update={"peer": peer})
+
     def save_to_file(self, filepath: str) -> None:
         """Сохраняет конфигурацию в файл с расширением .conf."""
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write(self.to_config_str())
+
+
+def client_config_text(link: str) -> str:
+    """Текст .conf для выдачи клиенту.
+
+    Если задан `WG_CONFIG_ENDPOINT_HOST` (входной сервер каскада), хост в
+    `Endpoint` заменяется на него: клиент подключается к входному серверу,
+    хотя сам конфиг создан на сервере Amnesia.
+    """
+    config = WireGuardConfig.from_link(link)
+    host = (WG_CONFIG_ENDPOINT_HOST or "").strip()
+    if host:
+        config = config.with_endpoint_host(host)
+    return config.to_config_str()
 
 
 def parse_connection_info(link: str | None) -> tuple[str | None, str | None]:

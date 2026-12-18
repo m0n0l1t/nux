@@ -22,6 +22,10 @@ AMNESIA_API_URL_TEMPLATE = os.getenv("AMNESIA_API_URL_TEMPLATE")
 AMNESIA_API_KEY = os.getenv("AMNESIA_API_KEY")
 AMNESIA_URL = os.getenv("AMNESIA_URL")
 
+# Хост, который подставляется в Endpoint файлов конфигурации NuxGuard.
+# Нужен для каскада: клиент создаётся на Amnesia, а подключается к входному серверу.
+WG_CONFIG_ENDPOINT_HOST = os.getenv("WG_CONFIG_ENDPOINT_HOST")
+
 TELEMT_API_URL = f"http://{HOST_AMSTERDAM}:{os.getenv('TELE_PORT')}" if HOST_AMSTERDAM else None
 TELEMT_AUTH_HEADER = os.getenv("TELEMT_AUTH_HEADER")
 ADMIN_TG = os.getenv("ADMIN_TG")

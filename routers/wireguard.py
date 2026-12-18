@@ -15,7 +15,7 @@ from db.database import get_db
 from db.models import User
 from db.repositories import ServiceRepository, WireGuardRepository
 from services.amnezia.wireguard_models import (
-    WireGuardConfig,
+    client_config_text,
     parse_connection_info,
 )
 
@@ -72,7 +72,7 @@ async def download_wireguard_config(
     if not svc or not svc.link:
         raise HTTPException(404, "Service not found")
 
-    config = WireGuardConfig.from_link(svc.link).to_config_str()
+    config = client_config_text(svc.link)
     return PlainTextResponse(
         content=config,
         media_type="text/plain",

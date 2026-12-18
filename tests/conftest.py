@@ -25,6 +25,8 @@ os.environ["ADMIN_UUID"] = "test-admin-uuid"
 os.environ.setdefault("POSTGRES_USER", "test")
 os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("POSTGRES_DB", "test")
+# Подмена хоста в конфигах по умолчанию выключена — тесты не зависят от .env
+os.environ.setdefault("WG_CONFIG_ENDPOINT_HOST", "")
 
 from httpx import ASGITransport, AsyncClient
 
