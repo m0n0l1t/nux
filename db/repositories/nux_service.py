@@ -1,7 +1,8 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from db.models import Service, User
 
@@ -43,6 +44,42 @@ class ServiceRepository:
 
         )
         return list(result.scalars().all())
+
+    @staticmethod
+    async def get_expiring(
+        db: AsyncSession, days: int, now: datetime | None = None
+    ) -> list[Service]:
+        """Сервисы, которые истекают в ближайшие `days` дней.
+
+        Берём только активные сервисы пользователей с привязанным Telegram
+        и без ранее отправленного уведомления (`expiry_notified_at`).
+        `days_left()` отбрасывает дробную часть, поэтому «осталось `days`
+        дней и меньше» — это `expiration_date < now + (days + 1)`.
+        """
+        now = now or datetime.now(UTC).replace(tzinfo=None)
+        result = await db.execute(
+            select(Service)
+            .join(User, Service.user_id == User.id)
+            .options(selectinload(Service.user))
+            .where(
+                Service.is_active.is_(True),
+                Service.expiry_notified_at.is_(None),
+                Service.expiration_date > now,
+                Service.expiration_date < now + timedelta(days=days + 1),
+                User.telegram_id.is_not(None),
+                User.is_active.is_(True),
+            )
+            .order_by(Service.expiration_date)
+        )
+        return list(result.scalars().all())
+
+    @staticmethod
+    async def mark_expiry_notified(db: AsyncSession, service: Service) -> Service:
+        """Запоминает, что пользователя уже предупредили о скором окончании."""
+        service.expiry_notified_at = datetime.now(UTC).replace(tzinfo=None)
+        await db.commit()
+        await db.refresh(service)
+        return service
 
     @staticmethod
     async def update(db: AsyncSession, service: Service, **kwargs) -> Service:

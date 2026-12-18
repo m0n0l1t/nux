@@ -106,6 +106,13 @@ TARIFF_TYPES = {
 # Период оплаты (дней)
 SUBSCRIPTION_PERIOD_DAYS = 30
 
+# ========== УВЕДОМЛЕНИЯ ОБ ОКОНЧАНИИ ПОДПИСКИ ==========
+# За сколько дней до окончания предупреждать пользователя в Telegram
+EXPIRY_NOTICE_DAYS = int(os.getenv("EXPIRY_NOTICE_DAYS") or "3")
+
+# Как часто проверять сроки подписки (минуты)
+EXPIRY_NOTICE_INTERVAL_MINUTES = int(os.getenv("EXPIRY_NOTICE_INTERVAL_MINUTES") or "60")
+
 
 def validate_config():
     """Проверка критичных настроек"""

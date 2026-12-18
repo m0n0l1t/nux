@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 
 from dotenv import load_dotenv
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import declarative_base
 
@@ -48,3 +49,19 @@ async def init_db():
         # Fallback: создаём таблицы если alembic не работает
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+
+
+async def ensure_expiry_notified_column():
+    """Добавляет `services.expiry_notified_at`, если её ещё нет.
+
+    `migrations/versions/` в `.gitignore`, поэтому на развёрнутой базе файла
+    миграции может не быть, а `create_all` новые колонки в существующие
+    таблицы не добавляет. Вызывается после `init_db()` (таблицы уже есть).
+    """
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "ALTER TABLE services "
+                "ADD COLUMN IF NOT EXISTS expiry_notified_at TIMESTAMP"
+            )
+        )

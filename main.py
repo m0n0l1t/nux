@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from core.logger import logger
-from db.database import AsyncSessionLocal, init_db
+from db.database import AsyncSessionLocal, ensure_expiry_notified_column, init_db
 from db.init_servers import init_servers
 from routers import (
     admin_router,
@@ -21,6 +21,7 @@ from routers import (
     wireguard_router,
 )
 from services.bot.bot import init_bot
+from services.bot.notifications import run_expiry_notifier
 
 load_dotenv()
 
@@ -48,19 +49,27 @@ async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as session:
         await init_servers(session)
 
+    # Миграции лежат в .gitignore: страхуемся, что колонка для уведомлений есть
+    await ensure_expiry_notified_column()
+
     bot_task = asyncio.create_task(dp.start_polling(tg_bot))
     logger.info("✅ Telegram bot started")
+
+    # Предупреждения о скором окончании подписки
+    notifier_task = asyncio.create_task(run_expiry_notifier(tg_bot))
 
     yield
 
     # Shutdown
     logger.info("🛑 Shutting down Telegram bot...")
-    await tg_bot.session.close()
     bot_task.cancel()
-    try:
-        await bot_task
-    except asyncio.CancelledError:
-        pass
+    notifier_task.cancel()
+    for task in (bot_task, notifier_task):
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    await tg_bot.session.close()
     logger.info("✅ All background tasks stopped")
 
 

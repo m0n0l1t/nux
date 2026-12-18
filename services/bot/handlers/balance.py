@@ -222,6 +222,8 @@ async def renew_service(callback: CallbackQuery):
         user.balance_stars -= WIREGUARD_PRICE_STARS
         service.expiration_date = datetime.now() + timedelta(days=30)
         service.is_active = True
+        # Продлили — пусть напоминание придёт и по новому сроку
+        service.expiry_notified_at = None
         service.updated_at = datetime.now()
         await db.commit()
         await db.refresh(user)

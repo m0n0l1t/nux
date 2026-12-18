@@ -93,6 +93,9 @@ class Service(Base):
     # Разобранный конфиг клиента из Amnesia API: из него собирается .conf на выдачу
     config_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     expiration_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Когда пользователю отправлено уведомление о скором окончании подписки.
+    # NULL — ещё не уведомляли; сбрасывается при продлении.
+    expiry_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(), onupdate=datetime.now())
