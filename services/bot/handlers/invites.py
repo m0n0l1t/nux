@@ -105,14 +105,8 @@ async def create_invite_cmd(callback: CallbackQuery):
                 show_alert=True
             )
             return
-        invite = await InviteRepository.create(db, user.id, None)
+        await InviteRepository.create(db, user.id, None)
 
-        kb = InlineKeyboardBuilder()
-        kb.row(InlineKeyboardButton(text="🎫 Мои инвайты", callback_data="invites"))
-        kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
-        await show_screen(
-            callback,
-            f"✅ <b>Создан инвайт-код:</b>\n\n<code>{invite.code}</code>",
-            kb.as_markup(),
-        )
-    await callback.answer()
+    # Возвращаемся в список инвайтов: новый код — первой строкой
+    await _render_invites(callback, 0)
+    await callback.answer("✅ Инвайт создан")
