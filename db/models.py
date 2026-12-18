@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     DateTime,
@@ -67,6 +68,13 @@ class Server(Base):
     ip: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     max_services: Mapped[int] = mapped_column(Integer, default=100)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # URL Amnesia API этого сервера; если пусто — общий AMNESIA_URL из .env
+    api_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Что подставлять в Endpoint .conf клиентов этого сервера (каскад/входной хост)
+    endpoint_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    endpoint_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Параметры AmneziaWG сервера (обфускация, ключи) из Amnesia API
+    config_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(), onupdate=datetime.now())
 
@@ -82,6 +90,8 @@ class Service(Base):
     link: Mapped[str | None] = mapped_column(String(2000), nullable=True)   # Основная ссылка/конфиг
     external_id: Mapped[str | None] = mapped_column(String(100), nullable=True)  # ID во внешней системе (для удаления/обновления)
     server_ip: Mapped[str | None] = mapped_column(String(50), nullable=True)     # IP сервера, где размещён сервис
+    # Разобранный конфиг клиента из Amnesia API: из него собирается .conf на выдачу
+    config_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     expiration_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now())

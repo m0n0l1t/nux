@@ -122,13 +122,25 @@ async def test_admin_list_servers(client, mocker):
             return_value=[
                 (
                     SimpleNamespace(
-                        id=1, ip="10.0.0.1", max_services=100, is_active=True
+                        id=1,
+                        ip="10.0.0.1",
+                        max_services=100,
+                        is_active=True,
+                        api_url=None,
+                        endpoint_host=None,
+                        endpoint_port=None,
                     ),
                     3,
                 ),
                 (
                     SimpleNamespace(
-                        id=2, ip="10.0.0.2", max_services=100, is_active=False
+                        id=2,
+                        ip="10.0.0.2",
+                        max_services=100,
+                        is_active=False,
+                        api_url="https://amnesia-2.test/",
+                        endpoint_host="vpn.example.com",
+                        endpoint_port=443,
                     ),
                     0,
                 ),
@@ -148,6 +160,9 @@ async def test_admin_list_servers(client, mocker):
             "max_services": 100,
             "is_active": True,
             "active_services": 3,
+            "api_url": None,
+            "endpoint_host": None,
+            "endpoint_port": None,
         },
         {
             "id": 2,
@@ -155,6 +170,9 @@ async def test_admin_list_servers(client, mocker):
             "max_services": 100,
             "is_active": False,
             "active_services": 0,
+            "api_url": "https://amnesia-2.test/",
+            "endpoint_host": "vpn.example.com",
+            "endpoint_port": 443,
         },
     ]
 
@@ -162,14 +180,26 @@ async def test_admin_list_servers(client, mocker):
 async def test_admin_upsert_server(client, mocker):
     upsert = AsyncMock(
         return_value=SimpleNamespace(
-            id=7, ip="9.9.9.9", max_services=50, is_active=True
+            id=7,
+            ip="9.9.9.9",
+            max_services=50,
+            is_active=True,
+            api_url="https://amnesia.test/",
+            endpoint_host="vpn.example.com",
+            endpoint_port=443,
         )
     )
     mocker.patch.object(ServerRepository, "upsert", upsert)
 
     response = await client.post(
         "/admin/servers",
-        json={"ip": " 9.9.9.9 ", "max_services": 50},
+        json={
+            "ip": " 9.9.9.9 ",
+            "max_services": 50,
+            "api_url": "https://amnesia.test/",
+            "endpoint_host": "vpn.example.com",
+            "endpoint_port": 443,
+        },
         headers={"X-Admin-UUID": "test-admin-uuid"},
     )
 
@@ -180,9 +210,13 @@ async def test_admin_upsert_server(client, mocker):
         "max_services": 50,
         "is_active": True,
         "active_services": 0,
+        "api_url": "https://amnesia.test/",
+        "endpoint_host": "vpn.example.com",
+        "endpoint_port": 443,
     }
     # IP проверили на пробелы перед записью в БД
     assert upsert.await_args.args[1] == "9.9.9.9"
+    assert upsert.await_args.kwargs["endpoint_host"] == "vpn.example.com"
 
 
 async def test_admin_upsert_server_rejects_blank_ip(client):

@@ -107,12 +107,24 @@ class ServerResponse(BaseModel):
     max_services: int
     is_active: bool
     active_services: int = 0  # сколько активных услуг на сервере
+    api_url: str | None = None  # URL Amnesia API этого сервера
+    endpoint_host: str | None = None  # хост для Endpoint в .conf
+    endpoint_port: int | None = None  # порт для Endpoint в .conf
 
 
 class ServerUpsertRequest(BaseModel):
     ip: str = Field(..., min_length=1, max_length=50, description="IP-адрес сервера")
     max_services: int = Field(100, ge=1, description="Лимит услуг на сервере")
     is_active: bool = Field(True, description="Участвует ли сервер в выборе для новых услуг")
+    api_url: str | None = Field(
+        None, max_length=255, description="URL Amnesia API этого сервера"
+    )
+    endpoint_host: str | None = Field(
+        None, max_length=255, description="Хост, который подставляется в Endpoint .conf"
+    )
+    endpoint_port: int | None = Field(
+        None, ge=1, le=65535, description="Порт, который подставляется в Endpoint .conf"
+    )
 
 
 # ---- Billing Schemas ----

@@ -35,8 +35,15 @@ class ServerRepository:
         ip: str,
         max_services: int = 100,
         is_active: bool = True,
+        api_url: str | None = None,
+        endpoint_host: str | None = None,
+        endpoint_port: int | None = None,
     ) -> Server:
-        """Создаёт сервер или обновляет существующий по IP."""
+        """Создаёт сервер или обновляет существующий по IP.
+
+        None в необязательных полях означает «не менять», чтобы частичное
+        обновление не затирало уже заданные адрес API и хост подключения.
+        """
         server = await ServerRepository.get_by_ip(db, ip)
         if server is None:
             server = Server(
@@ -46,6 +53,14 @@ class ServerRepository:
         else:
             server.max_services = max_services
             server.is_active = is_active
+
+        if api_url is not None:
+            server.api_url = api_url.strip() or None
+        if endpoint_host is not None:
+            server.endpoint_host = endpoint_host.strip() or None
+        if endpoint_port is not None:
+            server.endpoint_port = endpoint_port
+
         await db.commit()
         await db.refresh(server)
         return server

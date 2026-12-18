@@ -14,10 +14,7 @@ from core.utils import days_left
 from db.database import get_db
 from db.models import User
 from db.repositories import ServiceRepository, WireGuardRepository
-from services.amnezia.wireguard_models import (
-    client_config_text,
-    parse_connection_info,
-)
+from services.amnezia.wireguard_models import parse_connection_info
 
 router = APIRouter(prefix="/wireguard", tags=["WireGuard"])
 
@@ -72,7 +69,7 @@ async def download_wireguard_config(
     if not svc or not svc.link:
         raise HTTPException(404, "Service not found")
 
-    config = client_config_text(svc.link)
+    config = await WireGuardRepository.build_config(db, svc)
     return PlainTextResponse(
         content=config,
         media_type="text/plain",

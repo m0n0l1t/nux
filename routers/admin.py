@@ -110,6 +110,9 @@ async def admin_list_servers(
             max_services=server.max_services,
             is_active=server.is_active,
             active_services=count,
+            api_url=server.api_url,
+            endpoint_host=server.endpoint_host,
+            endpoint_port=server.endpoint_port,
         )
         for server, count in rows
     ]
@@ -130,11 +133,20 @@ async def admin_upsert_server(
         raise HTTPException(400, "IP сервера не может быть пустым")
 
     server = await ServerRepository.upsert(
-        db, ip, max_services=request.max_services, is_active=request.is_active
+        db,
+        ip,
+        max_services=request.max_services,
+        is_active=request.is_active,
+        api_url=request.api_url,
+        endpoint_host=request.endpoint_host,
+        endpoint_port=request.endpoint_port,
     )
     return ServerResponse(
         id=server.id,
         ip=server.ip,
         max_services=server.max_services,
         is_active=server.is_active,
+        api_url=server.api_url,
+        endpoint_host=server.endpoint_host,
+        endpoint_port=server.endpoint_port,
     )

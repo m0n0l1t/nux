@@ -17,10 +17,7 @@ from db.repositories import (
     UserRepository,
     WireGuardRepository,
 )
-from services.amnezia.wireguard_models import (
-    client_config_text,
-    parse_connection_info,
-)
+from services.amnezia.wireguard_models import parse_connection_info
 from services.bot.keyboards import get_back_kb, get_wg_options
 from services.bot.states import CreateWGState
 from services.bot.utils.db_helpers import get_db_session, logger
@@ -205,7 +202,7 @@ async def download_config(callback: CallbackQuery):
             await callback.answer("Услуга не найдена", show_alert=True)
             return
         try:
-            config = client_config_text(svc.link)
+            config = await WireGuardRepository.build_config(db, svc)
         except Exception as e:  # noqa: BLE001 - повреждённая ссылка-конфиг
             logger.error(f"WireGuard config decode error: {e}")
             await callback.answer(
