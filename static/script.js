@@ -162,8 +162,8 @@ async function login() {
         closeModal('loginModal');
         showApp(username);
         loadBalance();
-        loadProxy();
         loadWireGuard();
+        loadVless();
         loadInvites();
         
         // Очистка формы
@@ -261,7 +261,7 @@ async function generateTelegramCode() {
     }
 }
 
-// ========== Прокси ==========
+// ========== Баланс ==========
 
 async function loadBalance() {
     try {
@@ -274,28 +274,6 @@ async function loadBalance() {
         // Silent fail for balance
     }
 }
-
-async function loadProxy() {
-    try {
-        const proxy = await apiCall('/proxy');
-        const container = document.getElementById('proxyService');
-        const daysLeft = proxy.days_left;
-        const proxyLink = proxy.proxy_link || '';
-
-        container.innerHTML = `
-            <div class="service">
-                <strong>${escapeHtml(proxy.name)}</strong><br>
-                Осталось дней: <span class="days">${daysLeft}</span><br>
-                ${proxyLink ? `<a href="${escapeHtml(proxyLink)}" class="proxy-link" target="_blank">🔗 Подключиться к NuxTunnel</a>` : '<span class="hint">Ссылка недоступна</span>'}
-            </div>
-        `;
-    } catch (err) {
-        document.getElementById('proxyService').innerHTML =
-            `<span class="error">Ошибка загрузки NuxTunnel: ${escapeHtml(err.message)}</span>`;
-    }
-}
-
-// ========== WireGuard ==========
 
 async function loadWireGuard() {
     try {
@@ -398,6 +376,80 @@ async function createWireguard() {
     }
 }
 
+// ========== NuxVLESS ==========
+
+async function loadVless() {
+    try {
+        const services = await apiCall('/remnawave');
+        const container = document.getElementById('vlessServicesList');
+        container.innerHTML = '';
+
+        if (!services.length) {
+            container.innerHTML = '<p>Нет подписок NuxVLESS. Создайте первую.</p>';
+            return;
+        }
+
+        for (let s of services) {
+            const div = document.createElement('div');
+            div.className = 'wg-service';
+
+            div.innerHTML = `
+                <strong>${escapeHtml(s.name)}</strong><br>
+                Осталось дней: <span class="days">${s.days_left}</span><br>
+                ${s.link ? `<a href="${escapeHtml(s.link)}" target="_blank">🔗 Ссылка на подписку</a>` : '<span class="hint">Ссылка недоступна</span>'}
+            `;
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'small';
+            deleteBtn.textContent = 'Удалить';
+            deleteBtn.onclick = async () => {
+                if (confirm('Удалить подписку?')) {
+                    try {
+                        await apiCall(`/remnawave/${s.id}`, { method: 'DELETE' });
+                        loadVless();
+                    } catch (err) {
+                        alert('Ошибка удаления: ' + err.message);
+                    }
+                }
+            };
+
+            div.appendChild(deleteBtn);
+            container.appendChild(div);
+        }
+    } catch (err) {
+        document.getElementById('vlessServicesList').innerHTML =
+            `<span class="error">Ошибка загрузки: ${escapeHtml(err.message)}</span>`;
+    }
+}
+
+async function createVless() {
+    const name = document.getElementById('vlessName').value.trim();
+
+    setLoading('createVlessBtn', true);
+
+    try {
+        // Название необязательно: пустое — сервер придумает забавное сам
+        const data = await apiCall('/remnawave', {
+            method: 'POST',
+            body: JSON.stringify(name ? { name } : {})
+        });
+
+        document.getElementById('createVlessResult').innerHTML =
+            `<span style="color:green">Подписка «${escapeHtml(data.name)}» создана</span>`;
+        loadVless();
+        document.getElementById('vlessName').value = '';
+
+        setTimeout(() => {
+            document.getElementById('createVlessResult').innerHTML = '';
+        }, 3000);
+    } catch (err) {
+        document.getElementById('createVlessResult').innerHTML =
+            `<span class="error">Ошибка: ${escapeHtml(err.message)}</span>`;
+    } finally {
+        setLoading('createVlessBtn', false);
+    }
+}
+
 // ========== Инвайты ==========
 
 async function loadInvites() {
@@ -453,6 +505,7 @@ document.getElementById('loginBtn').onclick = login;
 document.getElementById('registerBtn').onclick = register;
 document.getElementById('logoutBtn').onclick = logout;
 document.getElementById('createWgBtn').onclick = createWireguard;
+document.getElementById('createVlessBtn').onclick = createVless;
 document.getElementById('refreshInvitesBtn').onclick = loadInvites;
 document.getElementById('createInviteBtn').onclick = createInvite;
 document.getElementById('generateCodeBtn').onclick = generateTelegramCode;
@@ -468,6 +521,10 @@ document.getElementById('regPassword').onkeypress = (e) => {
 
 document.getElementById('wgName').onkeypress = (e) => {
     if (e.key === 'Enter') createWireguard();
+};
+
+document.getElementById('vlessName').onkeypress = (e) => {
+    if (e.key === 'Enter') createVless();
 };
 
 // ESC для закрытия модалок
@@ -499,7 +556,7 @@ function showInstructionTab(tabName) {
     
     // Активировать кнопку
     const buttons = document.querySelectorAll('.instructions-tabs .tab-btn');
-    const tabIndex = { tunnel: 0, guard: 1, payment: 2 }[tabName];
+    const tabIndex = { guard: 0, payment: 1 }[tabName];
     if (buttons[tabIndex]) buttons[tabIndex].classList.add('active');
 }
 
@@ -513,8 +570,8 @@ if (savedToken && savedUsername) {
     showApp(savedUsername);
     loadBotConfig();
     loadBalance().catch(() => {});
-    loadProxy().catch(() => {});
     loadWireGuard().catch(() => {});
+    loadVless().catch(() => {});
     loadInvites().catch(() => {});
 } else {
     showLanding();

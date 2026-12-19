@@ -17,7 +17,7 @@ from routers import (
     auth_router,
     billing_router,
     invites_router,
-    proxy_router,
+    remnawave_router,
     telegram_router,
     wireguard_router,
 )
@@ -92,8 +92,8 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 # Подключаем роутеры
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(telegram_router, tags=["Telegram"])
-app.include_router(proxy_router, tags=["Proxy"])
 app.include_router(wireguard_router, tags=["WireGuard"])
+app.include_router(remnawave_router, tags=["Remnawave"])
 app.include_router(invites_router, tags=["Invites"])
 app.include_router(admin_router, tags=["Admin"])
 app.include_router(billing_router, tags=["Billing"])

@@ -1,7 +1,7 @@
 """Общие фикстуры для тестов.
 
 Тесты полностью изолированы от внешнего мира:
-* все обращения к Telemt / Amnesia (WireGuard API) замоканы;
+* все обращения к Amnesia (WireGuard API) замоканы;
 * Telegram-бот при импорте приложения не запускается;
 * БД заменяется мок-сессией через dependency override;
 * текущий пользователь подменяется фейковым объектом.
@@ -57,12 +57,10 @@ def _async_context_mock(**methods) -> MagicMock:
 @pytest.fixture(autouse=True)
 def mock_external_clients(mocker):
     """Страховка: ни один тест не должен ходить в реальные API."""
-    telemt = _async_context_mock(get_user=None, delete_user=None, create_user=None)
     amnesia = _async_context_mock(create_client=None, delete_client=None)
 
-    mocker.patch("db.repositories.proxy.TelemtClient", return_value=telemt)
     mocker.patch("db.repositories.wg.AmnesiaAdminClient", return_value=amnesia)
-    return {"telemt": telemt, "amnesia": amnesia}
+    return {"amnesia": amnesia}
 
 
 @pytest.fixture

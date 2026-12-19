@@ -26,8 +26,6 @@ AMNESIA_URL = os.getenv("AMNESIA_URL")
 # Нужен для каскада: клиент создаётся на Amnesia, а подключается к входному серверу.
 WG_CONFIG_ENDPOINT_HOST = os.getenv("WG_CONFIG_ENDPOINT_HOST")
 
-TELEMT_API_URL = f"http://{HOST_AMSTERDAM}:{os.getenv('TELE_PORT')}" if HOST_AMSTERDAM else None
-TELEMT_AUTH_HEADER = os.getenv("TELEMT_AUTH_HEADER")
 ADMIN_TG = os.getenv("ADMIN_TG")
 
 
@@ -86,8 +84,6 @@ BOT_USERNAME = os.getenv("BOT_USERNAME", "your_bot")
 # Цена WireGuard в звёздах за месяц
 WIREGUARD_PRICE_STARS = 3
 
-# Прокси бесплатен при наличии WireGuard
-PROXY_PRICE_STARS = 0  # Бесплатно
 
 # Типы тарифов: unlimited (безлимит) и limited (лимитный)
 # Для limited можно настроить ограничения по трафику

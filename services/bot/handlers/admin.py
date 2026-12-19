@@ -1,7 +1,7 @@
 """Админские команды бота: панель, список всех конфигов и их удаление.
 
 Конфиги удаляются через `ServiceManager`: сначала ресурс во внешней системе
-(Amnesia / Telemt / Remnawave), затем запись в БД.
+(Amnesia / Remnawave), затем запись в БД.
 """
 
 import logging
@@ -23,7 +23,6 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from core.config import is_admin_telegram_id
 from core.utils import days_left
 from db.repositories import (
-    ProxyRepository,
     ServiceManager,
     ServiceRepository,
     UserRepository,
@@ -58,7 +57,6 @@ ORPHAN_INDEX_KEY = "admin_orphan_index"
 # Подписи типов сервисов в админском разделе
 SERVICE_TYPE_LABELS = {
     "wireguard": "🔐 NuxGuard",
-    "proxy": "📡 NuxTunnel",
     "remnawave": "🌐 Remnawave",
 }
 
@@ -282,12 +280,6 @@ async def _collect_orphans(db) -> tuple[list[dict], list[str]]:
         orphans.extend(wg_orphans)
         warnings.extend(f"сервер {ip}" for ip in unreachable)
 
-    try:
-        orphans.extend(await ProxyRepository.list_external_users(db))
-    except Exception:
-        logger.exception("Не удалось проверить пользователей Telemt")
-        warnings.append("Telemt")
-
     return orphans, warnings
 
 
@@ -301,37 +293,19 @@ async def _orphan_at(state: FSMContext, index: int) -> dict | None:
 
 
 def _orphan_title(item: dict) -> str:
-    if item["kind"] == "wireguard":
-        return item["name"]
-    return item["username"]
+    return item["name"]
 
 
 def _orphan_expiry_text(item: dict) -> str:
-    """Дата окончания бесхозного конфига (у Amnesia и Telemt разные форматы)."""
-    if item["kind"] == "wireguard":
-        expires_at = item.get("expires_at")
-        if not expires_at:
-            return "—"
-        return datetime.fromtimestamp(expires_at, UTC).strftime("%d.%m.%Y")
-
-    value = item.get("expiration")
-    if not value:
+    """Дата окончания бесхозного конфига Amnesia."""
+    expires_at = item.get("expires_at")
+    if not expires_at:
         return "—"
-    try:
-        return datetime.fromisoformat(str(value)).strftime("%d.%m.%Y")
-    except ValueError:
-        return str(value)
-
-
-def _traffic_text(octets: int | None) -> str:
-    if not octets:
-        return "—"
-    return f"{octets / (1024 ** 3):.2f} ГБ"
+    return datetime.fromtimestamp(expires_at, UTC).strftime("%d.%m.%Y")
 
 
 def _orphan_button(item: dict, index: int) -> InlineKeyboardButton:
-    icon = "🔐" if item["kind"] == "wireguard" else "📡"
-    label = f"{icon} {_orphan_title(item)}"
+    label = f"🔐 {_orphan_title(item)}"
     if len(label) > MAX_BUTTON_TEXT - 1:
         label = label[: MAX_BUTTON_TEXT - 2] + "…"
     return InlineKeyboardButton(
@@ -366,7 +340,7 @@ async def _render_orphans(
     if not orphans:
         text = (
             "🧹 <b>Лишние конфиги</b>\n\n"
-            "Всё чисто: в Amnesia и Telemt нет конфигов вне базы."
+            "Всё чисто: в Amnesia нет конфигов вне базы."
         )
         if warnings:
             text += "\n\n⚠️ Не удалось проверить: " + escape(", ".join(warnings))
@@ -406,27 +380,17 @@ async def _render_orphans(
 
 
 def _orphan_text(item: dict) -> str:
-    if item["kind"] == "wireguard":
-        status = "✅ Активен" if item["status"] == "active" else "⛔️ Выключен"
-        return (
-            f"🔐 <b>{escape(item['name'])}</b>\n\n"
-            "Клиент Amnesia без записи в базе.\n"
-            f"Сервер: {escape(item['server_ip'])}\n"
-            f"Протокол: {item['protocol']}\n"
-            f"Статус: {status}\n"
-            f"Адреса: {escape(item['allowed_ips'] or '—')}\n"
-            f"Действует до: {_orphan_expiry_text(item)}\n"
-            f"Peer ID: <code>{escape(item['client_id'])}</code>\n\n"
-            "⚠️ Скачать .conf нельзя: Amnesia не отдаёт приватный ключ клиента."
-        )
-
-    link = item.get("link")
+    status = "✅ Активен" if item["status"] == "active" else "⛔️ Выключен"
     return (
-        f"📡 <b>{escape(item['username'])}</b>\n\n"
-        "Пользователь Telemt без записи в базе.\n"
+        f"🔐 <b>{escape(item['name'])}</b>\n\n"
+        "Клиент Amnesia без записи в базе.\n"
+        f"Сервер: {escape(item['server_ip'])}\n"
+        f"Протокол: {item['protocol']}\n"
+        f"Статус: {status}\n"
+        f"Адреса: {escape(item['allowed_ips'] or '—')}\n"
         f"Действует до: {_orphan_expiry_text(item)}\n"
-        f"Трафик: {_traffic_text(item.get('total_octets'))}\n"
-        f"Ссылка: {escape(link) if link else '—'}"
+        f"Peer ID: <code>{escape(item['client_id'])}</code>\n\n"
+        "⚠️ Скачать .conf нельзя: Amnesia не отдаёт приватный ключ клиента."
     )
 
 
@@ -471,7 +435,7 @@ async def _render_orphan_delete(
         )
         return False
 
-    source = "Amnesia" if item["kind"] == "wireguard" else "Telemt"
+    source = "Amnesia"
     text = (
         "⚠️ <b>Удаление из сервиса</b>\n\n"
         f"Конфиг «{escape(_orphan_title(item))}» будет удалён из {source}. "
@@ -688,12 +652,9 @@ async def orphan_delete(callback: CallbackQuery, state: FSMContext):
 
     try:
         async with get_db_session() as db:
-            if item["kind"] == "wireguard":
-                await WireGuardRepository.delete_external_client(
-                    db, item["server_ip"], item["client_id"], item["protocol"]
-                )
-            else:
-                await ProxyRepository.delete_external_user(item["username"])
+            await WireGuardRepository.delete_external_client(
+                db, item["server_ip"], item["client_id"], item["protocol"]
+            )
     except Exception:
         logger.exception("Не удалось удалить бесхозный конфиг %s", index)
         await callback.answer(
@@ -789,24 +750,15 @@ async def orphan_attach(message: Message, state: FSMContext):
             return
 
         try:
-            if item["kind"] == "wireguard":
-                service = await WireGuardRepository.attach_external_client(
-                    db,
-                    user.id,
-                    name=item["name"],
-                    client_id=item["client_id"],
-                    server_ip=item["server_ip"],
-                    expires_at=item.get("expires_at"),
-                    is_active=item.get("status") == "active",
-                )
-            else:
-                service = await ProxyRepository.attach_external_user(
-                    db,
-                    user.id,
-                    username=item["username"],
-                    link=item.get("link"),
-                    expiration=item.get("expiration"),
-                )
+            service = await WireGuardRepository.attach_external_client(
+                db,
+                user.id,
+                name=item["name"],
+                client_id=item["client_id"],
+                server_ip=item["server_ip"],
+                expires_at=item.get("expires_at"),
+                is_active=item.get("status") == "active",
+            )
         except ValueError as error:
             await message.answer(f"❌ {escape(str(error))}")
             return
@@ -822,12 +774,9 @@ async def orphan_attach(message: Message, state: FSMContext):
     text = (
         f"✅ Конфиг <b>{escape(service.name)}</b> привязан к "
         f"<b>{escape(owner)}</b>"
+        "\n\n⚠️ Скачивание .conf недоступно: приватный ключ остался "
+        "у устройства пользователя. Если нужен файл — выпустите новый конфиг."
     )
-    if item["kind"] == "wireguard":
-        text += (
-            "\n\n⚠️ Скачивание .conf недоступно: приватный ключ остался "
-            "у устройства пользователя. Если нужен файл — выпустите новый конфиг."
-        )
 
     kb = InlineKeyboardBuilder()
     kb.row(InlineKeyboardButton(text="🧹 К лишним", callback_data="admin_orphans"))

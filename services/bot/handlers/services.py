@@ -12,7 +12,6 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from core.utils import days_left
 from db.repositories import (
-    ProxyRepository,
     ServiceRepository,
     UserRepository,
     WireGuardRepository,
@@ -94,44 +93,6 @@ async def show_wg_options(callback: CallbackQuery, state: FSMContext):
         "🔐 <b>NuxGuard</b>\n\nВыберите действие:",
         get_wg_options(),
     )
-    await callback.answer()
-
-
-@router.callback_query(lambda c: c.data == "proxy")
-async def show_proxy(callback: CallbackQuery):
-    if not isinstance(callback.message, Message):
-        await callback.answer()
-        return
-    async with get_db_session() as db:
-        user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
-        if not user:
-            await callback.answer("Авторизуйтесь через /start", show_alert=True)
-            return
-        name = f'{callback.from_user.username}_proxy'
-        proxy = await ServiceRepository.get_by_user_name_type(db,  user.id, name, 'proxy')
-        if not proxy:
-            try:
-                proxy = await ProxyRepository.create(db, user.id, name)
-            except Exception as e:  # noqa: BLE001 - внешний API Telemt
-                logger.error(f"Proxy create error: {e}")
-                await callback.answer(
-                    "❌ Не удалось создать прокси. Попробуйте позже.",
-                    show_alert=True,
-                )
-                return
-        text = (
-            f"📡 <b>NuxTunnel</b>\n\n"
-            f"📛 Название: {proxy.name}\n"
-            f"⏳ Осталось дней: {_expires_in(proxy)}\n\n"
-            f"Нажмите кнопку ниже, чтобы подключить прокси."
-        )
-        kb = InlineKeyboardBuilder()
-        if proxy.link:
-            kb.row(
-                InlineKeyboardButton(text="🚀 Подключить прокси", url=proxy.link)
-            )
-        kb.row(InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu"))
-        await show_screen(callback, text, kb.as_markup())
     await callback.answer()
 
 

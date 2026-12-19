@@ -13,7 +13,7 @@ def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
 
     kb.button(text="💰 Баланс", callback_data="balance")
     kb.button(text="⭐️ Пополнить", callback_data="topup")
-    # kb.button(text="📡 NuxTunnel", callback_data="proxy")
+    kb.button(text="🌐 NuxVLESS", callback_data="vless")
     kb.button(text="🔐 NuxGuard", callback_data="wg")
     kb.button(text="📖 Инструкции", callback_data="instructions")
     kb.button(text="🎫 Инвайты", callback_data="invites")
@@ -33,6 +33,16 @@ def get_wg_options() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="➕ Создать новый конфиг", callback_data="wg_create")
     kb.button(text="🔐 Список существующих", callback_data="wg_list")
+    kb.button(text="🔙 Назад в меню", callback_data="back_to_menu")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def get_vless_options() -> InlineKeyboardMarkup:
+    """Кнопка опций NuxVLESS (подписки Remnawave)"""
+    kb = InlineKeyboardBuilder()
+    kb.button(text="➕ Создать подписку", callback_data="vless_create")
+    kb.button(text="📋 Мои подписки", callback_data="vless_list")
     kb.button(text="🔙 Назад в меню", callback_data="back_to_menu")
     kb.adjust(1)
     return kb.as_markup()

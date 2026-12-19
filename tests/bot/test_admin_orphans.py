@@ -1,4 +1,4 @@
-"""Админский бот: бесхозные конфиги Amnesia/Telemt — список, привязка, удаление."""
+"""Админский бот: бесхозные конфиги Amnesia — список, привязка, удаление."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -80,17 +80,7 @@ def _wg_orphan(name: str = "Хитрый Барсук", client_id: str = "peer-1
     }
 
 
-def _proxy_orphan(username: str = "legacy") -> dict:
-    return {
-        "kind": "proxy",
-        "username": username,
-        "link": f"tg://proxy?server={username}",
-        "expiration": "2030-01-01T00:00:00Z",
-        "total_octets": 2 * 1024 ** 3,
-    }
-
-
-def _patch_orphan_sources(mocker, wg=(), wg_unreachable=(), proxy=()) -> None:
+def _patch_orphan_sources(mocker, wg=(), wg_unreachable=()) -> None:
     mocker.patch.object(
         admin_module,
         "get_db_session",
@@ -99,10 +89,6 @@ def _patch_orphan_sources(mocker, wg=(), wg_unreachable=(), proxy=()) -> None:
     mocker.patch(
         "services.bot.handlers.admin.WireGuardRepository.list_external_clients",
         AsyncMock(return_value=(list(wg), list(wg_unreachable))),
-    )
-    mocker.patch(
-        "services.bot.handlers.admin.ProxyRepository.list_external_users",
-        AsyncMock(return_value=list(proxy)),
     )
 
 
@@ -115,7 +101,6 @@ async def test_orphans_list_renders_found_orphans_and_warnings(mocker):
         mocker,
         wg=[_wg_orphan()],
         wg_unreachable=["5.6.7.8"],
-        proxy=[_proxy_orphan()],
     )
     callback = _callback("admin_orphans")
     state = FakeState()
@@ -123,11 +108,11 @@ async def test_orphans_list_renders_found_orphans_and_warnings(mocker):
     await admin_module.list_orphans(callback, state)
 
     text = edit.await_args.args[0]
-    assert "Найдено: <b>2</b>" in text
+    assert "Найдено: <b>1</b>" in text
     assert "сервер 5.6.7.8" in text
     callbacks = _callbacks(edit.await_args.kwargs["reply_markup"])
-    assert {"admin_orphan_0", "admin_orphan_1", "admin_panel"} <= callbacks
-    assert len((await state.get_data())[ORPHANS_KEY]) == 2
+    assert {"admin_orphan_0", "admin_panel"} <= callbacks
+    assert len((await state.get_data())[ORPHANS_KEY]) == 1
     callback.answer.assert_awaited_once()
 
 
@@ -141,16 +126,12 @@ async def test_orphans_list_survives_broken_service(mocker):
         "services.bot.handlers.admin.WireGuardRepository.list_external_clients",
         AsyncMock(side_effect=RuntimeError("amnesia down")),
     )
-    mocker.patch(
-        "services.bot.handlers.admin.ProxyRepository.list_external_users",
-        AsyncMock(return_value=[_proxy_orphan()]),
-    )
     state = FakeState()
 
     await admin_module.list_orphans(_callback("admin_orphans"), state)
 
     text = edit.await_args.args[0]
-    assert "Найдено: <b>1</b>" in text
+    assert "Всё чисто" in text
     assert "Amnesia" in text
 
 
@@ -233,12 +214,12 @@ async def test_orphan_detail_stale_index_alerts(mocker):
 async def test_orphan_delete_ask_names_external_service(mocker):
     mocker.patch("core.config.ADMIN_TG", ADMIN_TG)
     edit = mocker.patch.object(Message, "edit_text", AsyncMock())
-    state = FakeState({ORPHANS_KEY: [_proxy_orphan()]})
+    state = FakeState({ORPHANS_KEY: [_wg_orphan()]})
 
     await admin_module.orphan_delete_ask(_callback("admin_orphan_del_0"), state)
 
     text = edit.await_args.args[0]
-    assert "Telemt" in text
+    assert "Amnesia" in text
     assert "admin_orphan_drop_0" in _callbacks(
         edit.await_args.kwargs["reply_markup"]
     )
@@ -254,7 +235,9 @@ async def test_orphan_delete_removes_wireguard_client(mocker):
         "services.bot.handlers.admin.WireGuardRepository.delete_external_client",
         AsyncMock(),
     )
-    state = FakeState({ORPHANS_KEY: [_wg_orphan(), _proxy_orphan()]})
+    state = FakeState(
+        {ORPHANS_KEY: [_wg_orphan(), _wg_orphan(name="Второй", client_id="peer-2")]}
+    )
     callback = _callback("admin_orphan_drop_0")
 
     await admin_module.orphan_delete(callback, state)
@@ -262,27 +245,10 @@ async def test_orphan_delete_removes_wireguard_client(mocker):
     delete.assert_awaited_once()
     assert delete.await_args.args[1:] == ("1.1.1.1", "peer-1", "amneziawg3")
     data = await state.get_data()
-    assert [item["kind"] for item in data[ORPHANS_KEY]] == ["proxy"]
+    assert len(data[ORPHANS_KEY]) == 1
+    assert data[ORPHANS_KEY][0]["client_id"] == "peer-2"
     assert "Найдено: <b>1</b>" in edit.await_args.args[0]
     callback.answer.assert_awaited_once_with("✅ Конфиг удалён из сервиса")
-
-
-async def test_orphan_delete_removes_telemt_user(mocker):
-    mocker.patch("core.config.ADMIN_TG", ADMIN_TG)
-    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
-    mocker.patch.object(
-        admin_module, "get_db_session", return_value=_async_ctx(AsyncMock())
-    )
-    delete = mocker.patch(
-        "services.bot.handlers.admin.ProxyRepository.delete_external_user",
-        AsyncMock(),
-    )
-    state = FakeState({ORPHANS_KEY: [_proxy_orphan()]})
-
-    await admin_module.orphan_delete(_callback("admin_orphan_drop_0"), state)
-
-    delete.assert_awaited_once_with("legacy")
-    assert "Всё чисто" in edit.await_args.args[0]
 
 
 async def test_orphan_delete_keeps_list_on_service_error(mocker):
@@ -292,10 +258,10 @@ async def test_orphan_delete_keeps_list_on_service_error(mocker):
         admin_module, "get_db_session", return_value=_async_ctx(AsyncMock())
     )
     mocker.patch(
-        "services.bot.handlers.admin.ProxyRepository.delete_external_user",
-        AsyncMock(side_effect=RuntimeError("telemt down")),
+        "services.bot.handlers.admin.WireGuardRepository.delete_external_client",
+        AsyncMock(side_effect=RuntimeError("amnesia down")),
     )
-    state = FakeState({ORPHANS_KEY: [_proxy_orphan()]})
+    state = FakeState({ORPHANS_KEY: [_wg_orphan()]})
     callback = _callback("admin_orphan_drop_0")
 
     await admin_module.orphan_delete(callback, state)
@@ -377,32 +343,6 @@ async def test_orphan_attach_creates_wireguard_service(mocker):
     assert await state.get_data() == {}
 
 
-async def test_orphan_attach_creates_proxy_service(mocker):
-    mocker.patch("core.config.ADMIN_TG", ADMIN_TG)
-    mocker.patch.object(
-        admin_module, "get_db_session", return_value=_async_ctx(AsyncMock())
-    )
-    mocker.patch(
-        "services.bot.handlers.admin.UserRepository.get_by_username",
-        AsyncMock(return_value=SimpleNamespace(id=4, username="petya")),
-    )
-    attach = mocker.patch(
-        "services.bot.handlers.admin.ProxyRepository.attach_external_user",
-        AsyncMock(return_value=SimpleNamespace(name="petya_proxy")),
-    )
-    state = _attach_state(_proxy_orphan())
-    message = _attach_message("@petya")
-
-    await admin_module.orphan_attach(message, state)
-
-    attach.assert_awaited_once()
-    assert attach.await_args.args[1] == 4
-    assert attach.await_args.kwargs["username"] == "legacy"
-    text = message.bot.edit_message_text.await_args.kwargs["text"]
-    assert "petya_proxy" in text
-    assert ".conf" not in text
-
-
 async def test_orphan_attach_unknown_user_keeps_waiting(mocker):
     mocker.patch("core.config.ADMIN_TG", ADMIN_TG)
     mocker.patch.object(
@@ -440,15 +380,15 @@ async def test_orphan_attach_reports_repository_error(mocker):
         AsyncMock(return_value=SimpleNamespace(id=4, username="petya")),
     )
     mocker.patch(
-        "services.bot.handlers.admin.ProxyRepository.attach_external_user",
-        AsyncMock(side_effect=ValueError("У пользователя уже есть прокси")),
+        "services.bot.handlers.admin.WireGuardRepository.attach_external_client",
+        AsyncMock(side_effect=ValueError("У пользователя уже есть NuxGuard")),
     )
-    state = _attach_state(_proxy_orphan())
+    state = _attach_state(_wg_orphan())
     message = _attach_message("petya")
 
     await admin_module.orphan_attach(message, state)
 
-    assert "уже есть прокси" in message.answer.await_args.args[0]
+    assert "уже есть NuxGuard" in message.answer.await_args.args[0]
     message.bot.edit_message_text.assert_not_awaited()
 
 

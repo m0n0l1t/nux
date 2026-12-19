@@ -529,21 +529,6 @@ input:focus {
     user-select: all;
 }
 
-.proxy-link {
-    display: inline-block;
-    margin-top: 0.75rem;
-    color: #1a73e8;
-    text-decoration: none;
-    font-weight: 500;
-    padding: 0.5rem 0;
-    transition: all 0.2s ease;
-}
-
-.proxy-link:hover {
-    color: #0c5fce;
-    text-decoration: underline;
-}
-
 .telegram-bot-link {
     display: block;
     background: linear-gradient(135deg, #0088cc 0%, #00a8e6 100%);

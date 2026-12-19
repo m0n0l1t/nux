@@ -10,7 +10,6 @@ __pycache__/
 /services/amnezia/amnesia_example.py
 /services/amnezia/TestClient*.conf
 /services/domain/tmp.py
-/services/telemt/telemt_example.py
 /migrations/versions/
 
 # Локальные правила и скилы AI-агента (не шарим через гит)

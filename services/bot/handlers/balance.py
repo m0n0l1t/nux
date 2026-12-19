@@ -120,7 +120,7 @@ async def show_balance(callback: CallbackQuery):
             f"🛡 Активных услуг: {active_count}\n"
             f"⏳ Просрочено: {expired_count}\n\n"
             f"💡 Стоимость NuxGuard: {WIREGUARD_PRICE_STARS} ⭐️/мес\n"
-            f"💡 NuxTunnel — бесплатно при NuxGuard"
+            f"💡 NuxVLESS — по запросу у администратора"
         )
         kb = InlineKeyboardBuilder()
         kb.button(text="⭐️ Пополнить баланс", callback_data="topup")
@@ -166,8 +166,7 @@ async def service_detail(callback: CallbackQuery):
         # Собираем информацию
         type_names = {
             'wireguard': '🔐 NuxGuard (WireGuard)',
-            'proxy': '📡 NuxTunnel (Proxy)',
-            'remnawave': '📡 Remnawave (подписка)',
+            'remnawave': '🌐 NuxVLESS (Remnawave)',
         }
         type_display = type_names.get(service.service_type, service.service_type)
 
@@ -286,10 +285,8 @@ async def show_tariffs(callback: CallbackQuery):
         f"• Безлимитный тариф\n"
         f"• Стоимость: {WIREGUARD_PRICE_STARS} ⭐️/мес\n"
         f"• Без ограничений по трафику\n\n"
-        f"📡 <b>NuxTunnel (Proxy)</b>\n"
-        f"• Бесплатно при наличии NuxGuard\n\n"
-        f"📡 <b>Remnawave (подписка)</b>\n"
-        f"• Доступна по запросу\n\n"
+        f"🌐 <b>NuxVLESS (Remnawave)</b>\n"
+        f"• Подписка VLESS по запросу\n\n"
         f"💡 Оплата продлевает услугу автоматически"
     )
     kb = InlineKeyboardBuilder()

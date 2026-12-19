@@ -81,11 +81,11 @@ class Server(Base):
     # Опционально: можно добавить регион, тип и т.д.
 
 class Service(Base):
-    """Единая таблица для всех видов сервисов (прокси, wireguard, remnawave)"""
+    """Единая таблица для всех видов сервисов (wireguard, remnawave)"""
     __tablename__ = "services"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    service_type: Mapped[str] = mapped_column(String(50), nullable=False)  # 'proxy', 'wireguard', 'remnawave'
+    service_type: Mapped[str] = mapped_column(String(50), nullable=False)  # 'wireguard', 'remnawave'
     name: Mapped[str] = mapped_column(String(100), nullable=False, default="Service")
     link: Mapped[str | None] = mapped_column(String(2000), nullable=True)   # Основная ссылка/конфиг
     external_id: Mapped[str | None] = mapped_column(String(100), nullable=True)  # ID во внешней системе (для удаления/обновления)

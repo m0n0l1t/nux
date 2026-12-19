@@ -116,7 +116,7 @@ async def test_create_generates_name_when_missing(mocker):
         AsyncMock(
             return_value=[
                 SimpleNamespace(name="Хитрый Барсук", service_type="wireguard"),
-                SimpleNamespace(name="tester_proxy", service_type="proxy"),
+                SimpleNamespace(name="tester_proxy", service_type="remnawave"),
             ]
         ),
     )

@@ -12,7 +12,12 @@ from services.bot.handlers import invites as invites_module
 from services.bot.handlers import register_all_handlers
 from services.bot.handlers.balance import get_service_actions_kb
 from services.bot.handlers.menu import main_menu_text
-from services.bot.keyboards import get_back_kb, get_main_menu_kb, get_wg_options
+from services.bot.keyboards import (
+    get_back_kb,
+    get_main_menu_kb,
+    get_vless_options,
+    get_wg_options,
+)
 
 HANDLER_MODULES = [
     handlers.admin,
@@ -22,6 +27,7 @@ HANDLER_MODULES = [
     handlers.instructions,
     handlers.invites,
     handlers.menu,
+    handlers.remnawave,
     handlers.services,
     handlers.start,
 ]
@@ -53,7 +59,16 @@ def test_main_menu_keyboard_callbacks():
     markup = get_main_menu_kb(tid=123456)
 
     assert isinstance(markup, InlineKeyboardMarkup)
-    assert {"balance", "topup", "wg", "instructions", "invites", "create_invite", "tariffs"} <= _callbacks(markup)
+    assert {
+        "balance",
+        "topup",
+        "vless",
+        "wg",
+        "instructions",
+        "invites",
+        "create_invite",
+        "tariffs",
+    } <= _callbacks(markup)
 
 
 def test_main_menu_has_no_admin_button_for_regular_user():
@@ -86,6 +101,12 @@ def test_wg_options_keyboard():
     markup = get_wg_options()
 
     assert {"wg_create", "wg_list", "back_to_menu"} == _callbacks(markup)
+
+
+def test_vless_options_keyboard():
+    markup = get_vless_options()
+
+    assert {"vless_create", "vless_list", "back_to_menu"} == _callbacks(markup)
 
 
 def test_service_actions_keyboard_uses_renew_only():

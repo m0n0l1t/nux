@@ -14,7 +14,7 @@ async def show_instructions(callback: CallbackQuery):
         await callback.answer()
         return
     kb = InlineKeyboardBuilder()
-    kb.button(text="📡 NuxTunnel", callback_data="help_tunnel")
+    kb.button(text="🌐 NuxVLESS", callback_data="help_vless")
     kb.button(text="🔐 NuxGuard", callback_data="help_guard")
     kb.button(text="⭐️ Оплата", callback_data="help_payment")
     kb.button(text="🔙 Назад", callback_data="back_to_menu")
@@ -27,25 +27,24 @@ async def show_instructions(callback: CallbackQuery):
     await callback.answer()
 
 
-@router.callback_query(lambda c: c.data == "help_tunnel")
-async def help_tunnel(callback: CallbackQuery):
+@router.callback_query(lambda c: c.data == "help_vless")
+async def help_vless(callback: CallbackQuery):
     if not isinstance(callback.message, Message):
         await callback.answer()
         return
     text = (
-        "📡 <b>NuxTunnel (Прокси)</b>\n\n"
-        "<b>Как подключить:</b>\n"
-        "1️⃣ Войдите в личный кабинет\n"
-        "2️⃣ В разделе 'NuxTunnel' нажмите 'Подключиться'\n"
-        "3️⃣ Откроется Telegram с предложением подключить прокси\n"
-        "4️⃣ Нажмите 'Подключить' — готово!\n\n"
-        "<b>Через бота:</b>\n"
-        "1️⃣ /menu → '📡 NuxTunnel'\n"
-        "2️⃣ Скопируйте ссылку и перейдите\n\n"
+        "🌐 <b>NuxVLESS (Remnawave)</b>\n\n"
+        "<b>Как получить подписку:</b>\n"
+        "1️⃣ /menu → '🌐 NuxVLESS'\n"
+        "2️⃣ Нажмите '➕ Создать подписку'\n"
+        "3️⃣ Откройте ссылку на подписку — она готова к импорту\n\n"
+        "<b>Как подключиться:</b>\n"
+        "• Android/iOS: v2rayTun, Hiddify, Streisand\n"
+        "• Windows/macOS/Linux: v2rayN, Hiddify, Nekoray\n"
+        "• Добавьте ссылку как подписку и обновите конфиги\n\n"
         "<b>Важно:</b>\n"
-        "✅ Бесплатен при наличии NuxGuard\n"
-        "✅ При регистрации — 7 дней бесплатно\n"
-        "❌ Без NuxGuard прокси отключается"
+        "✅ Одна подписка на все устройства\n"
+        "✅ Список и удаление — в разделе NuxVLESS"
     )
     await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()
@@ -92,7 +91,7 @@ async def help_payment(callback: CallbackQuery):
         "• Баланс = 0 ⭐️ — услуга деактивируется\n\n"
         "<b>Тарифы:</b>\n"
         "🔐 NuxGuard: 3 ⭐️/мес\n"
-        "📡 NuxTunnel: бесплатно (при NuxGuard)"
+        "🌐 NuxVLESS: по запросу у администратора"
     )
     await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()

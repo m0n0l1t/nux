@@ -44,5 +44,5 @@ async def test_get_tariffs(client):
     assert response.status_code == 200
     data = response.json()
     assert "wireguard" in data
-    assert "proxy" in data
+    assert "remnawave" in data
     assert "price_stars" in data["wireguard"]

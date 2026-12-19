@@ -42,16 +42,6 @@ class RegisterResponse(BaseModel):
     user_id: int
 
 
-# ---- Proxy Schemas ----
-class ProxyServiceResponse(BaseModel):
-    id: int
-    name: str
-    expiration_date: datetime
-    proxy_link: str | None
-    days_left: int
-
-
-
 # ---- WireGuard Schemas ----
 class WireGuardCreateRequest(BaseModel):
     name: str | None = Field(
@@ -78,6 +68,25 @@ class WireGuardListResponse(BaseModel):
     days_left: int
     address: str | None
     public_key: str | None
+
+
+# ---- Remnawave (NuxVLESS) Schemas ----
+class RemnawaveCreateRequest(BaseModel):
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="Название подписки; если не задано — сгенерируем забавное",
+    )
+
+
+class RemnawaveResponse(BaseModel):
+    id: int
+    name: str
+    link: str | None = None
+    expiration_date: datetime | None = None
+    days_left: int = 0
+    is_active: bool = True
 
 
 # ---- Invite Schemas ----

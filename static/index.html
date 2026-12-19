@@ -174,12 +174,7 @@
                 <button id="logoutBtn">Выйти</button>
             </div>
         </div>
-        
-        <h2>NuxTunnel</h2>
-        <div id="proxyService"></div>
-        
-        <hr>
-        
+
         <h2>NuxGuard</h2>
         <div id="wgServicesList"></div>
         
@@ -187,6 +182,16 @@
         <input type="text" id="wgName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
         <button id="createWgBtn">Создать</button>
         <div id="createResult"></div>
+
+        <hr>
+
+        <h2>NuxVLESS</h2>
+        <div id="vlessServicesList"></div>
+
+        <h3>Создать новую подписку NuxVLESS</h3>
+        <input type="text" id="vlessName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
+        <button id="createVlessBtn">Создать</button>
+        <div id="createVlessResult"></div>
         
         <hr>
         
@@ -226,42 +231,11 @@
             <h2>📖 Инструкции</h2>
             
             <div class="instructions-tabs">
-                <button class="tab-btn active" onclick="showInstructionTab('tunnel')">📡 NuxTunnel</button>
-                <button class="tab-btn" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
+                <button class="tab-btn active" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
                 <button class="tab-btn" onclick="showInstructionTab('payment')">⭐️ Оплата</button>
             </div>
 
-            <div id="instruction-tunnel" class="instruction-tab active">
-                <h3>📡 NuxTunnel (Прокси)</h3>
-                <div class="instruction-steps">
-                    <div class="step">
-                        <div class="step-number">1</div>
-                        <div class="step-text">Войдите в личный кабинет</div>
-                    </div>
-                    <div class="step">
-                        <div class="step-number">2</div>
-                        <div class="step-text">В разделе "NuxTunnel" нажмите "Подключиться"</div>
-                    </div>
-                    <div class="step">
-                        <div class="step-number">3</div>
-                        <div class="step-text">Откроется Telegram с предложением подключить прокси</div>
-                    </div>
-                    <div class="step">
-                        <div class="step-number">4</div>
-                        <div class="step-text">Нажмите "Подключить" — готово!</div>
-                    </div>
-                </div>
-                <div class="instruction-note">
-                    <strong>Важно:</strong>
-                    <ul>
-                        <li>✅ Бесплатен при наличии NuxGuard</li>
-                        <li>✅ При регистрации — 7 дней бесплатно</li>
-                        <li>❌ Без NuxGuard прокси отключается</li>
-                    </ul>
-                </div>
-            </div>
-
-            <div id="instruction-guard" class="instruction-tab">
+            <div id="instruction-guard" class="instruction-tab active">
                 <h3>🔐 NuxGuard (WireGuard)</h3>
                 <h4>Как создать:</h4>
                 <div class="instruction-steps">
@@ -321,7 +295,7 @@
                     <strong>Тарифы:</strong>
                     <ul>
                         <li>🔐 NuxGuard: 3 ⭐️/мес</li>
-                        <li>📡 NuxTunnel: бесплатно (при NuxGuard)</li>
+                        <li>🌐 NuxVLESS: подписка через бота</li>
                     </ul>
                 </div>
             </div>
@@ -329,6 +303,6 @@
     </div>
 </div>
 
-<script src="/static/script.js?v=8"></script>
+<script src="/static/script.js?v=10"></script>
 </body>
 </html>

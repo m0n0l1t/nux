@@ -1,4 +1,4 @@
-"""Поиск, привязка и удаление бесхозных конфигов (Amnesia / Telemt)."""
+"""Поиск, привязка и удаление бесхозных конфигов Amnesia."""
 
 from datetime import UTC, datetime
 from typing import Literal
@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from db.repositories import (
-    ProxyRepository,
     ServerRepository,
     ServiceRepository,
     WireGuardRepository,
@@ -19,7 +18,6 @@ from services.amnezia.models_amnesia import (
     Peer,
     Traffic,
 )
-from services.telemt.models_telemt import UserInfo, UserLinks
 
 AMNESIA_URL = "https://amnesia.test/"
 
@@ -57,35 +55,12 @@ def _amnesia_client(get_clients=None, delete_client=None) -> MagicMock:
     return client
 
 
-def _telemt_client(users: list[UserInfo]) -> MagicMock:
-    client = MagicMock()
-    client.list_users = AsyncMock(return_value=users)
-    client.__aenter__ = AsyncMock(return_value=client)
-    client.__aexit__ = AsyncMock(return_value=False)
-    return client
-
-
 def _db_with_known(external_ids: list[str]) -> AsyncMock:
     db = AsyncMock()
     result = MagicMock()
     result.scalars.return_value.all.return_value = external_ids
     db.execute.return_value = result
     return db
-
-
-def _telemt_user(username: str) -> UserInfo:
-    return UserInfo(
-        username=username,
-        current_connections=0,
-        active_unique_ips=0,
-        active_unique_ips_list=[],
-        recent_unique_ips=0,
-        recent_unique_ips_list=[],
-        total_octets=1024 ** 3,
-        links=UserLinks(
-            classic=[], secure=[], tls=[f"tg://proxy?server={username}"]
-        ),
-    )
 
 
 def _patch_amnesia_settings(mocker) -> None:
@@ -298,83 +273,3 @@ async def test_delete_external_client_propagates_real_errors(mocker):
         )
 
 
-# ---- Telemt: поиск, привязка, удаление ----
-
-async def test_list_external_users_skips_known_accounts(mocker):
-    mocker.patch("db.repositories.proxy.TELEMT_API_URL", "http://telemt:9091")
-    mocker.patch("db.repositories.proxy.HOST_AMSTERDAM", None)
-    known_service = MagicMock(external_id=None, user_id=1, service_type="proxy")
-    known_service.user = MagicMock(username="known")
-    mocker.patch.object(
-        ServiceRepository,
-        "get_all_with_users",
-        AsyncMock(return_value=[known_service]),
-    )
-    mocker.patch(
-        "db.repositories.proxy.TelemtClient",
-        return_value=_telemt_client([_telemt_user("known"), _telemt_user("orphan")]),
-    )
-
-    orphans = await ProxyRepository.list_external_users(AsyncMock())
-
-    assert [item["username"] for item in orphans] == ["orphan"]
-    assert orphans[0]["kind"] == "proxy"
-    assert orphans[0]["link"] == "tg://proxy?server=orphan"
-
-
-async def test_attach_external_user_names_service_after_owner(mocker):
-    mocker.patch(
-        "db.repositories.proxy.UserRepository.get_by_id",
-        AsyncMock(return_value=MagicMock(id=5, username="owner")),
-    )
-    mocker.patch.object(
-        ServiceRepository, "get_by_user_name_type", AsyncMock(return_value=None)
-    )
-    create = mocker.patch.object(ServiceRepository, "create", AsyncMock())
-
-    await ProxyRepository.attach_external_user(
-        AsyncMock(),
-        user_id=5,
-        username="legacy-account",
-        link="tg://proxy?server=legacy",
-        expiration="2030-01-01T00:00:00Z",
-    )
-
-    kwargs = create.await_args.kwargs
-    assert kwargs["name"] == "owner_proxy"
-    assert kwargs["external_id"] == "legacy-account"
-    assert kwargs["link"] == "tg://proxy?server=legacy"
-    assert kwargs["expiration_date"] == datetime(2030, 1, 1)
-
-
-async def test_attach_external_user_rejects_existing_proxy(mocker):
-    mocker.patch(
-        "db.repositories.proxy.UserRepository.get_by_id",
-        AsyncMock(return_value=MagicMock(id=5, username="owner")),
-    )
-    mocker.patch.object(
-        ServiceRepository, "get_by_user_name_type", AsyncMock(return_value=MagicMock())
-    )
-    create = mocker.patch.object(ServiceRepository, "create", AsyncMock())
-
-    with pytest.raises(ValueError):
-        await ProxyRepository.attach_external_user(
-            AsyncMock(), user_id=5, username="legacy", link=None
-        )
-
-    create.assert_not_awaited()
-
-
-async def test_delete_external_user_tolerates_404(mocker):
-    mocker.patch("db.repositories.proxy.TELEMT_API_URL", "http://telemt:9091")
-    request = httpx.Request("DELETE", "http://telemt:9091/v1/users/orphan")
-    response = httpx.Response(404, request=request)
-    client = _telemt_client([])
-    client.delete_user = AsyncMock(
-        side_effect=httpx.HTTPStatusError("404", request=request, response=response)
-    )
-    mocker.patch("db.repositories.proxy.TelemtClient", return_value=client)
-
-    await ProxyRepository.delete_external_user("orphan")
-
-    client.delete_user.assert_awaited_once_with("orphan")

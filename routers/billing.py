@@ -39,8 +39,8 @@ async def get_tariffs():
             "period_days": 30,
             "tariff_types": TARIFF_TYPES
         },
-        "proxy": {
+        "remnawave": {
             "price_stars": 0,
-            "description": "Бесплатно при наличии активной услуги WireGuard"
+            "description": "NuxVLESS — подписка VLESS через Remnawave (оформляется в боте)"
         }
     }
