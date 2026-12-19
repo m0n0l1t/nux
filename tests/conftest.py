@@ -22,6 +22,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # падает на импорте, если они не заданы (services/bot/config.py, routers/admin.py).
 os.environ["BOT_TOKEN"] = "test-bot-token"
 os.environ["ADMIN_UUID"] = "test-admin-uuid"
+os.environ["LOCAL_MODE"] = "0"  # тесты не должны зависеть от локального SQLite
 os.environ.setdefault("POSTGRES_USER", "test")
 os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("POSTGRES_DB", "test")

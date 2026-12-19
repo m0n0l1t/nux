@@ -7,6 +7,8 @@ services:
       - .env
     environment:
       - PYTHONUNBUFFERED=1
+      # Прод всегда на PostgreSQL, даже если LOCAL_MODE попал в .env
+      - LOCAL_MODE=0
     depends_on:
       - db
     networks:

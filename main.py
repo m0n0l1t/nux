@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from core.config import BOT_USERNAME
+from core.config import BOT_USERNAME, LOCAL_MODE, RUN_BOT
 from core.logger import logger
 from db.database import AsyncSessionLocal, ensure_expiry_notified_column, init_db
 from db.init_servers import init_servers
@@ -21,8 +21,6 @@ from routers import (
     telegram_router,
     wireguard_router,
 )
-from services.bot.bot import init_bot
-from services.bot.notifications import run_expiry_notifier
 
 load_dotenv()
 
@@ -42,35 +40,58 @@ async def lifespan(app: FastAPI):
     await init_db()
     logger.info("✅ Database initialized")
 
-    # Запускаем бота в фоновой задаче
-    tg_bot, dp = await init_bot()
-
     # Серверы из SERVERS_IP_LIST — без них не выбрать сервер при создании NuxGuard.
-    # Делаем после init_bot: он гарантирует наличие таблиц (create_all).
     async with AsyncSessionLocal() as session:
         await init_servers(session)
 
     # Миграции лежат в .gitignore: страхуемся, что колонка для уведомлений есть
     await ensure_expiry_notified_column()
 
-    bot_task = asyncio.create_task(dp.start_polling(tg_bot))
-    logger.info("✅ Telegram bot started")
+    tasks: list[asyncio.Task] = []
+    tg_bot = None
 
-    # Предупреждения о скором окончании подписки
-    notifier_task = asyncio.create_task(run_expiry_notifier(tg_bot))
+    if not RUN_BOT:
+        if LOCAL_MODE:
+            logger.info(
+                "🏠 Локальный режим: BOT_TOKEN_LOCAL не задан — бот и уведомления отключены"
+            )
+        else:
+            logger.warning(
+                "⚠️  Токен бота не задан — бот и уведомления отключены"
+            )
+    else:
+        # Импорт внутри ветки: без токена приложение не падает при старте.
+        from services.bot.bot import init_bot
+        from services.bot.notifications import run_expiry_notifier
+
+        tg_bot, dp = await init_bot()
+        tasks.append(asyncio.create_task(dp.start_polling(tg_bot)))
+        logger.info(
+            "✅ Telegram bot started в режиме: %s",
+            "локальный (тестовый бот)" if LOCAL_MODE else "боевой",
+        )
+        if LOCAL_MODE and BOT_USERNAME == "your_bot":
+            logger.warning(
+                "BOT_USERNAME_LOCAL не задан — deep-link привязки Telegram "
+                "будет вести на 'your_bot'"
+            )
+
+        # Предупреждения о скором окончании подписки
+        tasks.append(asyncio.create_task(run_expiry_notifier(tg_bot)))
 
     yield
 
     # Shutdown
-    logger.info("🛑 Shutting down Telegram bot...")
-    bot_task.cancel()
-    notifier_task.cancel()
-    for task in (bot_task, notifier_task):
+    logger.info("🛑 Shutting down background tasks...")
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
         try:
             await task
         except asyncio.CancelledError:
             pass
-    await tg_bot.session.close()
+    if tg_bot is not None:
+        await tg_bot.session.close()
     logger.info("✅ All background tasks stopped")
 
 

@@ -4,6 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Корень проекта: относительные пути (static/, data/) считаются от него.
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 
 def get_required_env(key: str, default: str | None = None) -> str:
     """Получение обязательной переменной окружения"""
@@ -35,13 +38,43 @@ def is_admin_telegram_id(telegram_id: int | str | None) -> bool:
         return False
     return str(telegram_id).strip() == str(ADMIN_TG).strip()
 
+
+def _env_flag(key: str, default: bool = False) -> bool:
+    """Читает булеву env-переменную: 1/true/yes/on — включено."""
+    value = os.getenv(key)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Локальный режим: данные пишутся в отдельную SQLite-базу (data/nux_local.db)
+# вместо PostgreSQL. Внешние сервисы — Amnesia и Remnawave — работают по боевым
+# настройкам из .env, чтобы локально можно было проверять реальные сценарии.
+LOCAL_MODE = _env_flag("LOCAL_MODE")
+
 POSTGRES_USER=os.getenv("POSTGRES_USER")
 POSTGRES_PASSWORD=os.getenv("POSTGRES_PASSWORD")
 POSTGRES_DB=os.getenv("POSTGRES_DB")
-DB = f'{POSTGRES_USER}:{POSTGRES_PASSWORD}@db:5432/{POSTGRES_DB}'
 
-DATABASE_URL=f'postgresql+asyncpg://{DB}'
-SYNC_DATABASE_URL=f'postgresql+psycopg2://{DB}'
+# Путь к локальной SQLite-базе. LOCAL_DB_PATH может быть абсолютным или
+# относительным корня проекта.
+_local_db_path = os.getenv("LOCAL_DB_PATH") or os.path.join("data", "nux_local.db")
+LOCAL_DB_PATH = (
+    _local_db_path
+    if os.path.isabs(_local_db_path)
+    else os.path.join(BASE_DIR, _local_db_path)
+)
+
+DB: str | None = None
+if LOCAL_MODE:
+    os.makedirs(os.path.dirname(LOCAL_DB_PATH) or ".", exist_ok=True)
+    _sqlite_path = LOCAL_DB_PATH.replace(os.sep, "/")
+    DATABASE_URL = f"sqlite+aiosqlite:///{_sqlite_path}"
+    SYNC_DATABASE_URL = f"sqlite:///{_sqlite_path}"
+else:
+    DB = f'{POSTGRES_USER}:{POSTGRES_PASSWORD}@db:5432/{POSTGRES_DB}'
+    DATABASE_URL=f'postgresql+asyncpg://{DB}'
+    SYNC_DATABASE_URL=f'postgresql+psycopg2://{DB}'
 
 REMNAWAVE_API=os.getenv('REMNAWAVE_API')
 REMNAWAVE_UUID=os.getenv('REMNAWAVE_UUID')
@@ -52,7 +85,6 @@ REMNAWAVE_SUB_URL=os.getenv('REMNAWAVE_SUB_URL')
 SERVERS_IP_LIST = os.getenv("SERVERS_IP_LIST")
 
 # Пути
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "bot.db")
 CLIENTS_DIR = os.path.join(BASE_DIR, "data", "clients")
 INSTRUCTION_PATH = os.path.join(BASE_DIR, "data", "instruction.pdf")
@@ -79,6 +111,21 @@ DOMAIN_NAME = os.getenv("DOMAIN_NAME")
 # Токен и username бота (username нужен для deep-link привязки Telegram)
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 BOT_USERNAME = os.getenv("BOT_USERNAME", "your_bot")
+
+# Отдельный бот для локального/тестового запуска. Боевой токен локально не
+# запускаем: второй polling на нём конфликтует с продакшеном.
+BOT_TOKEN_LOCAL = os.getenv("BOT_TOKEN_LOCAL")
+BOT_USERNAME_LOCAL = os.getenv("BOT_USERNAME_LOCAL")
+
+if LOCAL_MODE:
+    BOT_TOKEN_ACTIVE = BOT_TOKEN_LOCAL
+    # Deep-link должен вести на тестового бота, а не на боевого.
+    BOT_USERNAME = BOT_USERNAME_LOCAL or "your_bot"
+else:
+    BOT_TOKEN_ACTIVE = BOT_TOKEN
+
+# В локальном режиме бот поднимается только при заданном тестовом токене.
+RUN_BOT = bool(BOT_TOKEN_ACTIVE)
 
 # ========== ТАРИФЫ И ЦЕНЫ ==========
 # Цена WireGuard в звёздах за месяц
@@ -119,8 +166,10 @@ def validate_config():
     if SECRET_KEY == "default-secret-change-me-in-production":
         warnings.append("⚠️  SECRET_KEY использует значение по умолчанию!")
     
-    if not BOT_TOKEN:
-        warnings.append("⚠️  BOT_TOKEN не установлен (бот не будет работать)")
+    if not BOT_TOKEN_ACTIVE:
+        warnings.append(
+            "⚠️  Токен бота не задан (BOT_TOKEN/BOT_TOKEN_LOCAL) — бот не будет работать"
+        )
     
     if not DOMAIN_NAME:
         warnings.append("⚠️  DOMAIN_NAME не установлен")

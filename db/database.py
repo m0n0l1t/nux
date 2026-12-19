@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator
 
 from dotenv import load_dotenv
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import declarative_base
 
@@ -13,6 +13,14 @@ load_dotenv()
 engine = create_async_engine(DATABASE_URL, echo=False)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+        """В SQLite внешние ключи по умолчанию выключены."""
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
 Base = declarative_base()
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -21,9 +29,26 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db():
-    """Применяем миграции Alembic вместо create_all"""
+    """Готовит схему БД.
+
+    Для SQLite (локальный режим) применяем `create_all`: миграции Alembic
+    написаны под PostgreSQL (`ADD COLUMN IF NOT EXISTS`). Для PostgreSQL
+    по-прежнему запускаем `alembic upgrade head`.
+    """
     import asyncio
+    import logging
     import sys
+
+    logger = logging.getLogger(__name__)
+
+    if engine.dialect.name == "sqlite":
+        # Модели регистрируются в Base.metadata при импорте.
+        import db.models  # noqa: F401
+
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("✅ SQLite schema initialized (create_all)")
+        return
 
     # Путь к python в venv
     venv_python = sys.executable
@@ -38,14 +63,11 @@ async def init_db():
         _, stderr = await process.communicate()
 
         if process.returncode == 0:
-            import logging
-            logging.getLogger(__name__).info("✅ Alembic migrations applied")
+            logger.info("✅ Alembic migrations applied")
         else:
-            import logging
-            logging.getLogger(__name__).error(f"Alembic error: {stderr.decode()}")
+            logger.error(f"Alembic error: {stderr.decode()}")
     except (OSError, RuntimeError) as e:
-        import logging
-        logging.getLogger(__name__).warning(f"Alembic not available, using create_all fallback: {e}")
+        logger.warning(f"Alembic not available, using create_all fallback: {e}")
         # Fallback: создаём таблицы если alembic не работает
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -56,8 +78,12 @@ async def ensure_expiry_notified_column():
 
     `migrations/versions/` в `.gitignore`, поэтому на развёрнутой базе файла
     миграции может не быть, а `create_all` новые колонки в существующие
-    таблицы не добавляет. Вызывается после `init_db()` (таблицы уже есть).
+    таблицу не добавляет. Вызывается после `init_db()` (таблицы уже есть).
     """
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицу с этой колонкой.
+        return
+
     async with engine.begin() as conn:
         await conn.execute(
             text(
