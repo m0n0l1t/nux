@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -100,6 +101,24 @@ class DonationPayment(Base):
 
     user = relationship("User", back_populates="donation_payments")
     service = relationship("Service")
+
+
+class DonationAlertToken(Base):
+    """Пара токенов приложения в DonationAlerts.
+
+    `refresh_token` одноразовый: при каждом обновлении DonationAlerts выдаёт
+    новый и аннулирует старый. Держать его только в env нельзя — после первого
+    же обмена там остаётся мёртвое значение, и API отвечает 401.
+    """
+    __tablename__ = "donation_alert_tokens"
+    # Провайдер; пока он один — `donationalerts`
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    access_token: Mapped[str] = mapped_column(Text, nullable=False)
+    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Когда истекает access_token (naive UTC). NULL — бессрочный на вид.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)
+
 
 class Server(Base):
     """Таблица для учёта серверов и их лимитов"""

@@ -4,9 +4,14 @@
 сам обновляет его по `refresh_token` (OAuth, scope `oauth-user-show
 oauth-donation-index`). Список донатов доступен только с правом
 `oauth-donation-index`.
+
+Важно: DonationAlerts выдаёт новый `refresh_token` при каждом обмене, поэтому
+клиент не хранит токены сам — их сохранением занимается репозиторий
+(`db.repositories.donation_token`).
 """
 
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Self
 
 import httpx
@@ -17,6 +22,18 @@ from services.donation_alerts.models import Donation
 DEFAULT_API_URL = "https://www.donationalerts.com/api/v1"
 DEFAULT_OAUTH_URL = "https://www.donationalerts.com/oauth"
 DEFAULT_SCOPE = "oauth-user-show oauth-donation-index"
+
+
+def _utc_now() -> datetime:
+    """Текущее время UTC без tzinfo — так даты лежат в БД."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _seconds_left(expires_at: datetime) -> float:
+    """Сколько секунд осталось до `expires_at` (naive-дата считается UTC)."""
+    if expires_at.tzinfo is not None:
+        expires_at = expires_at.astimezone(UTC).replace(tzinfo=None)
+    return (expires_at - _utc_now()).total_seconds()
 
 
 class DonationAlertsClient:
@@ -32,6 +49,7 @@ class DonationAlertsClient:
         oauth_url: str = DEFAULT_OAUTH_URL,
         scope: str = DEFAULT_SCOPE,
         timeout: float = 30.0,
+        expires_at: datetime | None = None,
     ):
         self.client_id = client_id
         self.client_secret = client_secret
@@ -43,6 +61,10 @@ class DonationAlertsClient:
         self.timeout = timeout
         # Когда истекает access_token (по монотонным часам процесса)
         self._expires_at: float | None = None
+        if access_token and expires_at is not None:
+            # Просроченный токен оставляем просроченным: `_get_token` его обновит.
+            left = max(_seconds_left(expires_at), 0.0)
+            self._expires_at = time.monotonic() + left
         self._client = httpx.AsyncClient(timeout=self.timeout)
 
     async def __aenter__(self) -> Self:
@@ -54,6 +76,13 @@ class DonationAlertsClient:
     async def aclose(self) -> None:
         """Явное закрытие HTTP-клиента."""
         await self._client.aclose()
+
+    @property
+    def token_expires_at(self) -> datetime | None:
+        """Когда истекает текущий access_token (UTC, без tzinfo)."""
+        if self._expires_at is None:
+            return None
+        return _utc_now() + timedelta(seconds=self._expires_at - time.monotonic())
 
     async def _refresh(self) -> None:
         """Просит новый access_token по refresh_token."""
@@ -75,9 +104,15 @@ class DonationAlertsClient:
         )
         if response.is_error:
             logger.error(
-                "DonationAlerts: не удалось обновить токен (status=%s)",
+                "DonationAlerts: не удалось обновить токен (status=%s body=%r)",
                 response.status_code,
+                response.text[:300],
             )
+            if response.status_code in (400, 401):
+                logger.error(
+                    "DonationAlerts: refresh_token больше не действует — получите "
+                    "новый через tools/donation_alerts_oauth.py"
+                )
             raise RuntimeError(
                 f"DonationAlerts: не удалось обновить токен ({response.status_code})"
             )
@@ -85,11 +120,9 @@ class DonationAlertsClient:
         payload = response.json()
         new_refresh = payload.get("refresh_token")
         if new_refresh and new_refresh != self.refresh_token:
-            # Токен в env после этого устареет — об этом нужно знать заранее.
-            logger.warning(
-                "DonationAlerts вернул новый refresh_token — обновите "
-                "DONATION_ALERTS_REFRESH_TOKEN в env-файле"
-            )
+            # DonationAlerts одноразовый: старый после обмена уже не работает,
+            # поэтому новый обязан попасть в базу (этим занимается репозиторий).
+            logger.info("DonationAlerts: получили новый refresh_token")
         self.access_token = payload.get("access_token") or self.access_token
         self.refresh_token = new_refresh or self.refresh_token
 

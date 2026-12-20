@@ -1,3 +1,4 @@
+import asyncio
 import secrets
 from datetime import UTC, datetime
 
@@ -15,13 +16,22 @@ from core.config import (
     get_donation_plan,
 )
 from core.logger import logger
-from db.models import DonationPayment
+from db.models import DonationAlertToken, DonationPayment
+from db.repositories.donation_token import DonationTokenRepository
 from db.repositories.nux_service import ServiceRepository
 from services.donation_alerts.client import (
     DEFAULT_API_URL,
     DEFAULT_OAUTH_URL,
     DonationAlertsClient,
 )
+
+# Ключ провайдера в таблице `donation_alert_tokens`
+TOKEN_PROVIDER = "donationalerts"
+
+# Обновление токена — операция на весь процесс: DonationAlerts выдаёт новый
+# `refresh_token` при каждом обмене, поэтому два параллельных обновления
+# оставили бы в базе мёртвую пару.
+_token_lock = asyncio.Lock()
 
 # Сколько последних донатов смотреть при проверке. API отдаёт их
 # страницами по 30 — для свежего платежа хватает первой.
@@ -49,17 +59,41 @@ def normalize_code(code: str) -> str:
     return (code or "").strip().upper()
 
 
-def _make_client() -> DonationAlertsClient:
-    """Клиент DonationAlerts по настройкам из env."""
+def _make_client(stored: DonationAlertToken | None = None) -> DonationAlertsClient:
+    """Клиент DonationAlerts по настройкам из env и сохранённым токенам.
+
+    Токены из БД важнее env: `refresh_token` в env годится только для первой
+    авторизации, после первого обмена DonationAlerts его аннулирует.
+    """
     return DonationAlertsClient(
         client_id=DONATION_ALERTS_CLIENT_ID,
         client_secret=DONATION_ALERTS_CLIENT_SECRET,
-        refresh_token=DONATION_ALERTS_REFRESH_TOKEN,
-        access_token=DONATION_ALERTS_ACCESS_TOKEN,
+        refresh_token=(stored.refresh_token if stored else None)
+        or DONATION_ALERTS_REFRESH_TOKEN,
+        access_token=(stored.access_token if stored else None)
+        or DONATION_ALERTS_ACCESS_TOKEN,
         api_url=DONATION_ALERTS_API_URL or DEFAULT_API_URL,
         oauth_url=DONATION_ALERTS_OAUTH_URL or DEFAULT_OAUTH_URL,
         scope=DONATION_ALERTS_SCOPE,
+        expires_at=stored.expires_at if stored else None,
     )
+
+
+async def _fetch_donations(db: AsyncSession) -> list:
+    """Последние донаты с сохранением обновлённых токенов.
+
+    Новый `refresh_token` пишем в БД сразу после запроса и даже если запрос
+    упал: потерять его — значит потерять доступ к API навсегда.
+    """
+    async with _token_lock:
+        stored = await DonationTokenRepository.get(db, TOKEN_PROVIDER)
+        async with _make_client(stored) as client:
+            try:
+                return await client.get_donations(limit=DONATIONS_LIMIT)
+            finally:
+                await DonationTokenRepository.save_from_client(
+                    db, TOKEN_PROVIDER, client, stored
+                )
 
 
 class DonationRepository:
@@ -230,8 +264,7 @@ class DonationRepository:
         if payment.status == "success":
             return payment
 
-        async with _make_client() as client:
-            donations = await client.get_donations(limit=DONATIONS_LIMIT)
+        donations = await _fetch_donations(db)
 
         match = None
         # Донаты, в которых код есть, но что-то не сошлось, — самое важное для лога

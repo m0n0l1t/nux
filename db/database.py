@@ -132,3 +132,27 @@ async def ensure_donation_payments_table():
                 "ON donation_payments (user_id)"
             )
         )
+
+
+# Токены приложения в DonationAlerts: `refresh_token` одноразовый, поэтому
+# актуальная пара живёт в БД, а не в env. Миграции в `.gitignore`, значит на
+# развёрнутой базе таблицу создаём здесь.
+DONATION_ALERT_TOKENS_DDL = (
+    "CREATE TABLE IF NOT EXISTS donation_alert_tokens ("
+    " provider VARCHAR(32) PRIMARY KEY,"
+    " access_token TEXT NOT NULL,"
+    " refresh_token TEXT,"
+    " expires_at TIMESTAMP,"
+    " updated_at TIMESTAMP NOT NULL"
+    ")"
+)
+
+
+async def ensure_donation_alert_tokens_table():
+    """Создаёт `donation_alert_tokens`, если её ещё нет."""
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицу с нужными колонками.
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(text(DONATION_ALERT_TOKENS_DDL))

@@ -9,7 +9,11 @@ import httpx
 import pytest
 
 from db.models import DonationPayment, Service
-from db.repositories import DonationRepository, ServiceRepository
+from db.repositories import (
+    DonationRepository,
+    DonationTokenRepository,
+    ServiceRepository,
+)
 from db.repositories import donation as donation_repo_module
 from routers import donations as donations_module
 from services.donation_alerts import client as donation_client_module
@@ -447,15 +451,29 @@ def test_donation_does_not_match(donation_kwargs):
 # ---- Логи сверки платежа ----
 
 
+def _mock_tokens(mocker) -> None:
+    """Токены DonationAlerts лежат в БД: здесь считаем, что их ещё нет."""
+    mocker.patch.object(
+        DonationTokenRepository, "get", AsyncMock(return_value=None)
+    )
+    mocker.patch.object(
+        DonationTokenRepository, "save_from_client", AsyncMock(return_value=False)
+    )
+
+
 def _mock_client(mocker, donations: list) -> MagicMock:
     """Клиент DonationAlerts, который отдаёт заданные донаты."""
     client = MagicMock()
+    client.access_token = None
+    client.refresh_token = None
+    client.token_expires_at = None
     client.get_donations = AsyncMock(return_value=donations)
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock(return_value=False)
     mocker.patch.object(
         donation_repo_module, "DonationAlertsClient", return_value=client
     )
+    _mock_tokens(mocker)
     return client
 
 
@@ -526,12 +544,14 @@ async def test_verify_logs_confirmed_donation(mocker, caplog):
 
 async def test_verify_credits_days_and_is_idempotent(mocker):
     client = MagicMock()
+    client.access_token = None
     client.get_donations = AsyncMock(return_value=[_donation()])
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock(return_value=False)
     mocker.patch.object(
         donation_repo_module, "DonationAlertsClient", return_value=client
     )
+    _mock_tokens(mocker)
     mocker.patch.object(
         DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
     )
@@ -568,12 +588,14 @@ async def test_verify_credits_days_and_is_idempotent(mocker):
 
 async def test_verify_skips_donation_used_by_another_payment(mocker):
     client = MagicMock()
+    client.access_token = None
     client.get_donations = AsyncMock(return_value=[_donation()])
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock(return_value=False)
     mocker.patch.object(
         donation_repo_module, "DonationAlertsClient", return_value=client
     )
+    _mock_tokens(mocker)
     mocker.patch.object(
         DonationRepository,
         "get_by_external_id",

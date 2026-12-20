@@ -13,6 +13,7 @@ from core.config import BOT_USERNAME, LOCAL_MODE, RUN_BOT
 from core.logger import logger
 from db.database import (
     AsyncSessionLocal,
+    ensure_donation_alert_tokens_table,
     ensure_donation_payments_table,
     ensure_expiry_notified_column,
     init_db,
@@ -85,6 +86,8 @@ async def lifespan(app: FastAPI):
     await ensure_expiry_notified_column()
     # Таблица платежей DonationAlerts — по той же причине
     await ensure_donation_payments_table()
+    # Токены DonationAlerts: refresh_token одноразовый, живёт в БД
+    await ensure_donation_alert_tokens_table()
 
     tasks: list[asyncio.Task] = []
     tg_bot = None

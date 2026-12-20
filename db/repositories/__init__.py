@@ -1,4 +1,5 @@
 from .donation import DonationRepository
+from .donation_token import DonationTokenRepository
 from .invite import InviteRepository
 from .nux_service import ServiceRepository
 from .payment import PaymentRepository
@@ -10,6 +11,7 @@ from .wg import WireGuardRepository
 
 __all__ = [
     "DonationRepository",
+    "DonationTokenRepository",
     "InviteRepository",
     "PaymentRepository",
     "RemnawaveRepository",
