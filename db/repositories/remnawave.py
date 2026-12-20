@@ -1,10 +1,9 @@
 from datetime import UTC, datetime, timedelta
-from typing import cast
 from uuid import UUID, uuid4
 
+import httpx
 from remnawave import RemnawaveSDK
-from remnawave.exceptions import ApiError
-from remnawave.models import CreateUserRequestDto, CreateUserResponseDto
+from remnawave.models import CreateUserRequestDto
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import REMNAWAVE_API, REMNAWAVE_BASE_URL, REMNAWAVE_SUB_URL, SQUAD
@@ -12,6 +11,21 @@ from core.logger import logger
 from core.names import generate_unique_config_name
 from db.models import Service
 from db.repositories.nux_service import ServiceRepository
+
+
+def _panel_client() -> httpx.AsyncClient:
+    """HTTP-клиент панели Remnawave.
+
+    Берём уже настроенный клиент SDK (базовый URL с суффиксом `/api`, заголовок
+    `Authorization`, служебные заголовки для http), но не используем типизированные
+    модели ответа: в актуальных версиях панели (API 3.x) пользователь описывается
+    полем `id`, а поля `uuid` больше нет, из-за чего `UserResponseDto` из
+    `remnawave==2.8.0` падает на валидации (`uuid Field required`). Поэтому
+    запросы шлём напрямую и разбираем сырой JSON. Клиент нужно закрыть после
+    использования (`aclose`).
+    """
+    sdk = RemnawaveSDK(base_url=REMNAWAVE_BASE_URL, token=REMNAWAVE_API)
+    return sdk.users.client
 
 
 class RemnawaveRepository:
@@ -28,7 +42,6 @@ class RemnawaveRepository:
         `name` — имя пользователя Remnawave (латиница/цифры), `display_name` —
         название для интерфейса (если не задано — берётся `name`).
         """
-        remnawave = RemnawaveSDK(base_url=REMNAWAVE_BASE_URL, token=REMNAWAVE_API)
         squad_id = UUID(SQUAD) if SQUAD else None
         # CreateUserRequestDto строится через model_validate: pydantic объявляет
         # опциональные поля через Field(None, ...), и статический анализ
@@ -38,10 +51,27 @@ class RemnawaveRepository:
             "expire_at": datetime.now(UTC) + timedelta(days=expiration_days),
             "active_internal_squads": [squad_id] if squad_id else None,
         })
-        created_user = cast(
-            CreateUserResponseDto,
-            await remnawave.users.create_user(new_user_data),
-        )
+        payload = new_user_data.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+        client = _panel_client()
+        try:
+            response = await client.post("/users", json=payload)
+            response.raise_for_status()
+            body = response.json()
+        finally:
+            await client.aclose()
+
+        # Панель оборачивает объект в {"response": {...}}.
+        created_user = body.get("response", body) if isinstance(body, dict) else body
+        if not isinstance(created_user, dict) or "shortUuid" not in created_user:
+            keys = sorted(created_user) if isinstance(created_user, dict) else type(created_user).__name__
+            raise RuntimeError(
+                f"Неожиданный ответ Remnawave при создании пользователя (поля: {keys})"
+            )
+
+        # Ссылка подписки Remnawave строится по shortUuid, а не по uuid: панель
+        # сама отдаёт её как `${SUB_PUBLIC_DOMAIN}/${shortUuid}`.
+        short_uuid = created_user["shortUuid"]
 
         expiration = datetime.now() + timedelta(days=expiration_days)
         service = await ServiceRepository.create(
@@ -49,8 +79,8 @@ class RemnawaveRepository:
             user_id=user_id,
             service_type='remnawave',
             name=display_name or name,
-            link=f"{REMNAWAVE_SUB_URL}{created_user.uuid}",
-            external_id=str(created_user.uuid),
+            link=f"{REMNAWAVE_SUB_URL}{short_uuid}",
+            external_id=str(created_user["id"]),
             server_ip=REMNAWAVE_BASE_URL,
             expiration_date=expiration,
             is_active=True
@@ -87,9 +117,14 @@ class RemnawaveRepository:
     @staticmethod
     async def delete(db: AsyncSession, service: Service):
         if service.server_ip and service.external_id:
-            remnawave = RemnawaveSDK(base_url=REMNAWAVE_BASE_URL, token=REMNAWAVE_API)
+            # В актуальном API пользователь удаляется по числовому id
+            # (`DELETE /users/{id}`); старые записи хранили uuid.
+            client = _panel_client()
             try:
-                await remnawave.users.delete_user(service.external_id)
-            except ApiError as e:
+                response = await client.delete(f"/users/{service.external_id}")
+                response.raise_for_status()
+            except httpx.HTTPError as e:
                 logger.warning("Ошибка удаления в Remnawave: %s", e)
+            finally:
+                await client.aclose()
         await ServiceRepository.delete(db, service)
