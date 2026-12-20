@@ -101,7 +101,7 @@ async def login(
 ):
     user = await UserRepository.authenticate(db, request.username, request.password)
     if not user:
-        raise HTTPException(401, "Invalid credentials")
+        raise HTTPException(401, "Неверный логин или пароль")
     from core.auth import create_access_token
     token = create_access_token({"sub": str(user.id)})
     return {"access_token": token, "token_type": "bearer"}

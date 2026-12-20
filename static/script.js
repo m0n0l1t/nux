@@ -67,11 +67,15 @@ async function apiCall(path, options = {}) {
     
     const response = await fetch(API_BASE + path, { ...options, headers });
     
-    // Обработка 401 — токен протух
+    // Обработка 401: протухший токен — выходим и просим войти заново,
+    // ошибочные учётные данные при входе — просто показываем причину.
     if (response.status === 401) {
-        logout();
-        alert('Сессия истекла. Войдите заново.');
-        throw new Error('Unauthorized');
+        if (jwtToken) {
+            logout();
+            alert('Сессия истекла. Войдите заново.');
+            throw new Error('Сессия истекла. Войдите заново.');
+        }
+        throw new Error(extractErrorMessage(await response.text()));
     }
     
     if (!response.ok) {
@@ -213,6 +217,29 @@ function showLanding() {
 
 // ========== Аутентификация ==========
 
+/**
+ * Вход по логину и паролю: сохраняет токен и открывает кабинет.
+ *
+ * Используется и формой входа, и регистрацией — после неё пользователь
+ * сразу попадает в кабинет, а не в окно входа с просьбой ввести пароль снова.
+ */
+async function signIn(username, password) {
+    const data = await apiCall('/auth/token', {
+        method: 'POST',
+        body: JSON.stringify({ username, password })
+    });
+
+    jwtToken = data.access_token;
+    localStorage.setItem('jwt', jwtToken);
+    localStorage.setItem('username', username);
+
+    showApp(username);
+    loadBalance();
+    loadWireGuard();
+    loadVless();
+    loadInvites();
+}
+
 async function login() {
     const username = document.getElementById('loginUsername').value.trim();
     const password = document.getElementById('loginPassword').value;
@@ -226,21 +253,9 @@ async function login() {
     clearError('loginError');
     
     try {
-        const data = await apiCall('/auth/token', {
-            method: 'POST',
-            body: JSON.stringify({ username, password })
-        });
-        
-        jwtToken = data.access_token;
-        localStorage.setItem('jwt', jwtToken);
-        localStorage.setItem('username', username);
-        
+        await signIn(username, password);
+
         closeModal('loginModal');
-        showApp(username);
-        loadBalance();
-        loadWireGuard();
-        loadVless();
-        loadInvites();
         
         // Очистка формы
         document.getElementById('loginUsername').value = '';
@@ -288,24 +303,35 @@ async function register() {
             })
         });
         
-        if (result && result.message === 'Credentials linked') {
-            alert('✅ Логин и пароль привязаны к вашему аккаунту. Теперь войдите.');
-        } else {
-            alert('✅ Регистрация успешна! Войдите, а затем привяжите Telegram кнопкой «📱 Привязать Telegram».');
-        }
+        const linked = result && result.message === 'Credentials linked';
         closeModal('registerModal');
-        showLoginModal();
-        
+
         // Код из ссылки-приглашения уже применён — убираем его из адреса
         if (window.location.search) {
             window.history.replaceState({}, '', window.location.pathname);
         }
-        
+
         // Очистка формы: снимаем блокировку кода из пригласительной ссылки
         setInviteCode('', false);
         document.getElementById('regUsername').value = '';
         document.getElementById('regPassword').value = '';
         clearError('registerError');
+
+        // Сразу входим теми же данными: повторный ввод пароля после
+        // регистрации только раздражает.
+        try {
+            await signIn(username, password);
+        } catch (err) {
+            // Аккаунт уже создан — второй раз регистрироваться не нужно
+            document.getElementById('loginUsername').value = username;
+            showLoginModal();
+            showError('loginError', 'Аккаунт создан, но войти автоматически не удалось. Войдите вручную.');
+            return;
+        }
+
+        alert(linked
+            ? '✅ Логин и пароль привязаны к аккаунту — вы вошли.'
+            : '✅ Регистрация успешна! Вы вошли в кабинет.\n\nПривяжите Telegram кнопкой «📱 Привязать Telegram».');
     } catch (err) {
         showError('registerError', err.message);
     } finally {

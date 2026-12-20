@@ -123,7 +123,7 @@ async def test_login_invalid_credentials(client, mocker):
     )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Invalid credentials"
+    assert response.json()["detail"] == "Неверный логин или пароль"
 
 
 async def test_login_success_returns_token(client, mocker):
