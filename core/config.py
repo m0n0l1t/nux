@@ -215,6 +215,13 @@ DONATION_ALERTS_ACCESS_TOKEN = os.getenv("DONATION_ALERTS_ACCESS_TOKEN")
 DONATION_ALERTS_SCOPE = os.getenv(
     "DONATION_ALERTS_SCOPE", "oauth-user-show oauth-donation-index"
 )
+# Адрес, на который DonationAlerts возвращает `?code=` после авторизации.
+# Должен дословно совпадать с redirect_uri в настройках приложения на
+# DonationAlerts. По умолчанию — публичный коллбэк приложения: он сам меняет
+# код на токены и кладёт их в БД.
+DONATION_ALERTS_REDIRECT_URI = os.getenv(
+    "DONATION_ALERTS_REDIRECT_URI"
+) or f"{SITE_URL}/oauth/callback"
 # Официальные адреса из документации: API — /api/v1, OAuth-токен — /oauth/token.
 DONATION_ALERTS_API_URL = os.getenv(
     "DONATION_ALERTS_API_URL", "https://www.donationalerts.com/api/v1"

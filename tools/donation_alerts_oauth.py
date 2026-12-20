@@ -1,22 +1,27 @@
-"""Получение токенов DonationAlerts для приложения.
+"""Токены DonationAlerts для приложения.
 
 `refresh_token` одноразовый: DonationAlerts выдаёт новый при каждом обмене и
-старый аннулирует. Если токен в env уже мёртв (API отвечает 401), нужен новый —
-этот скрипт проходит OAuth-авторизацию и кладёт пару токенов в БД, откуда её
-читает приложение.
+старый аннулирует. Если токен в env уже мёртв (API отвечает 401), нужен новый.
 
-Запускать в контейнере, чтобы запись попала в боевую базу:
+Обычный путь — браузер, без терминала: откройте страницу авторизации,
+разрешите доступ, и DonationAlerts вернёт вас на публичный коллбэк
+приложения (`GET /oauth/callback`). Он сам обменяет код на токены и сохранит
+их в БД:
+
+    https://<домен>/oauth/callback
+
+Сам адрес коллбэка без параметров показывает кнопку «Разрешить доступ».
+`redirect_uri` в настройках приложения на DonationAlerts должен совпадать с
+`DONATION_ALERTS_REDIRECT_URI` (по умолчанию `<SITE_URL>/oauth/callback`).
+
+Этот скрипт нужен, когда браузер и сервер разъезжаются (локальный запуск,
+отладка). Запускать в контейнере, чтобы запись попала в боевую базу:
 
     # 1. Печатает ссылку для браузера
-    docker compose exec -T fastapi_app python tools/donation_alerts_oauth.py \\
-        --authorize --redirect-uri https://<домен>/oauth/callback
+    docker compose exec -T fastapi_app python tools/donation_alerts_oauth.py --authorize
 
-    # 2. После редиректа в ссылке будет ?code=... — меняем код на токены
-    docker compose exec -T fastapi_app python tools/donation_alerts_oauth.py \\
-        --code <code> --redirect-uri https://<домен>/oauth/callback --save
-
-`redirect_uri` должен совпадать с указанным в настройках приложения на
-DonationAlerts. Без `--save` токены только печатаются.
+    # 2. Если редирект не дошёл до приложения — вставьте ?code= из адресной строки
+    docker compose exec -T fastapi_app python tools/donation_alerts_oauth.py --code XXX --save
 
 Диагностика, когда API отвечает 401 (`--redirect-uri` не нужен):
 
@@ -29,9 +34,7 @@ DonationAlerts. Без `--save` токены только печатаются.
 import argparse
 import asyncio
 import sys
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
 
 import httpx
 
@@ -43,43 +46,18 @@ from core.config import (
     DONATION_ALERTS_CLIENT_ID,
     DONATION_ALERTS_CLIENT_SECRET,
     DONATION_ALERTS_OAUTH_URL,
+    DONATION_ALERTS_REDIRECT_URI,
     DONATION_ALERTS_REFRESH_TOKEN,
     DONATION_ALERTS_SCOPE,
 )
+from services.donation_alerts.oauth import (
+    OAuthError,
+    authorize_url,
+    exchange_code,
+    token_expires_at,
+)
 
 PROVIDER = "donationalerts"
-
-
-def _authorize_url(redirect_uri: str) -> str:
-    query = urlencode(
-        {
-            "client_id": DONATION_ALERTS_CLIENT_ID,
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "scope": DONATION_ALERTS_SCOPE,
-        }
-    )
-    return f"{DONATION_ALERTS_OAUTH_URL}/authorize?{query}"
-
-
-async def _exchange_code(code: str, redirect_uri: str) -> dict:
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(
-            f"{DONATION_ALERTS_OAUTH_URL}/token",
-            data={
-                "grant_type": "authorization_code",
-                "client_id": DONATION_ALERTS_CLIENT_ID,
-                "client_secret": DONATION_ALERTS_CLIENT_SECRET,
-                "redirect_uri": redirect_uri,
-                "code": code,
-            },
-            headers={"Accept": "application/json"},
-        )
-    if response.is_error:
-        raise SystemExit(
-            f"DonationAlerts вернул {response.status_code}: {response.text[:300]}"
-        )
-    return response.json()
 
 
 async def _save(payload: dict) -> None:
@@ -88,20 +66,13 @@ async def _save(payload: dict) -> None:
 
     await ensure_donation_alert_tokens_table()
 
-    expires_at = None
-    expires_in = payload.get("expires_in")
-    if isinstance(expires_in, (int, float)) and expires_in > 0:
-        expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(
-            seconds=float(expires_in)
-        )
-
     async with AsyncSessionLocal() as db:
         await DonationTokenRepository.save(
             db,
             PROVIDER,
             access_token=payload["access_token"],
             refresh_token=payload.get("refresh_token"),
-            expires_at=expires_at,
+            expires_at=token_expires_at(payload),
         )
     print(f"✅ Токены сохранены в БД (провайдер {PROVIDER})")
 
@@ -157,6 +128,19 @@ async def _check() -> None:
     await _save(response.json())
 
 
+async def _exchange(code: str, redirect_uri: str) -> dict:
+    try:
+        return await exchange_code(
+            code=code,
+            client_id=DONATION_ALERTS_CLIENT_ID,
+            client_secret=DONATION_ALERTS_CLIENT_SECRET,
+            oauth_url=DONATION_ALERTS_OAUTH_URL,
+            redirect_uri=redirect_uri,
+        )
+    except OAuthError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Токены DonationAlerts: авторизация, обмен кода, диагностика.",
@@ -165,7 +149,10 @@ def main() -> None:
         "--authorize", action="store_true", help="напечатать ссылку для браузера"
     )
     parser.add_argument("--code", help="код из ?code= после редиректа")
-    parser.add_argument("--redirect-uri", help="redirect_uri приложения")
+    parser.add_argument(
+        "--redirect-uri",
+        help="redirect_uri приложения (по умолчанию DONATION_ALERTS_REDIRECT_URI)",
+    )
     parser.add_argument(
         "--save", action="store_true", help="записать токены в БД приложения"
     )
@@ -185,15 +172,23 @@ def main() -> None:
         asyncio.run(_check())
         return
 
-    if not args.redirect_uri:
-        parser.error("--redirect-uri обязателен (кроме режима --check)")
+    redirect_uri = args.redirect_uri or DONATION_ALERTS_REDIRECT_URI
+    print(f"redirect_uri:  {redirect_uri}")
 
     if args.authorize or not args.code:
-        print("Откройте ссылку, разрешите доступ и заберите ?code= из редиректа:\n")
-        print(_authorize_url(args.redirect_uri))
+        print("Откройте ссылку и разрешите доступ. Если редирект не дошёл до")
+        print("приложения, заберите ?code= из адресной строки:\n")
+        print(
+            authorize_url(
+                client_id=DONATION_ALERTS_CLIENT_ID,
+                oauth_url=DONATION_ALERTS_OAUTH_URL,
+                redirect_uri=redirect_uri,
+                scope=DONATION_ALERTS_SCOPE,
+            )
+        )
         return
 
-    payload = asyncio.run(_exchange_code(args.code, args.redirect_uri))
+    payload = asyncio.run(_exchange(args.code, redirect_uri))
     print(f"access_token:  {payload['access_token']}")
     print(f"refresh_token: {payload.get('refresh_token')}")
     print(f"expires_in:    {payload.get('expires_in')}")

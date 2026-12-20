@@ -26,6 +26,7 @@ from routers import (
     billing_router,
     donations_router,
     invites_router,
+    oauth_router,
     remnawave_router,
     telegram_router,
     wireguard_router,
@@ -162,6 +163,7 @@ app.include_router(invites_router, tags=["Invites"])
 app.include_router(admin_router, tags=["Admin"])
 app.include_router(billing_router, tags=["Billing"])
 app.include_router(donations_router, tags=["Donations"])
+app.include_router(oauth_router, tags=["OAuth"])
 
 @app.get("/health")
 async def health_check():
