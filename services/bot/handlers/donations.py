@@ -10,6 +10,7 @@ from core.config import (
     DONATION_ALERTS_DONATION_URL,
     DONATION_ALERTS_ENABLED,
     DONATION_ALERTS_PLANS,
+    SITE_URL,
     get_donation_plan,
 )
 from db.repositories import DonationRepository, ServiceRepository, UserRepository
@@ -62,6 +63,13 @@ async def _render_intent(callback: CallbackQuery, db, user, service, plan) -> No
     kb.row(
         InlineKeyboardButton(
             text="✅ Проверить оплату", callback_data=f"{CHECK_PREFIX}{payment.id}"
+        )
+    )
+    # Та же проверка в браузере: кнопка не нужна, страница опрашивает статус сама
+    kb.row(
+        InlineKeyboardButton(
+            text="🌐 Страница оплаты",
+            url=f"{SITE_URL}/donations/pay/{payment.code}",
         )
     )
     kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="donate"))

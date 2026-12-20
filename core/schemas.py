@@ -220,6 +220,22 @@ class DonationStatusResponse(BaseModel):
     expiration_date: datetime | None = None
 
 
+class DonationPayStatusResponse(BaseModel):
+    """Состояние платежа для публичной страницы оплаты (ищется по коду)."""
+
+    code: str = Field(..., description="Код платежа")
+    status: str = Field(..., description="pending — ждём донат, success — зачислен")
+    amount: float
+    currency: str
+    days: int = Field(..., description="Сколько дней даёт платёж")
+    message: str = Field(..., description="Готовый текст сообщения с кодом")
+    donation_url: str = Field(..., description="Страница донатов проекта")
+    service_name: str | None = Field(None, description="Услуга, которой добавятся дни")
+    expiration_date: datetime | None = Field(
+        None, description="Новый срок услуги после подтверждения"
+    )
+
+
 class DonationPaymentRecord(BaseModel):
     id: int
     service_id: int | None

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Оплата через DonationAlerts — NuxClub</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(15, 23, 42, 0.08);
+            padding: 2.5rem 2rem;
+            width: 100%;
+            max-width: 460px;
+            text-align: center;
+        }
+
+        .icon {
+            font-size: 3.5rem;
+            line-height: 1;
+            margin-bottom: 1rem;
+        }
+
+        .icon.success {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            background: #dcfce7;
+            color: #16a34a;
+            font-size: 3rem;
+            font-weight: 700;
+            animation: pop 0.35s ease-out;
+        }
+
+        @keyframes pop {
+            from {
+                transform: scale(0.4);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            color: #0f172a;
+        }
+
+        .lead {
+            color: #64748b;
+            margin-bottom: 1.5rem;
+        }
+
+        .lead b {
+            color: #0f172a;
+        }
+
+        .code-row {
+            display: flex;
+            gap: 0.5rem;
+            align-items: stretch;
+            margin-bottom: 0.75rem;
+        }
+
+        .code-row code {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.75rem;
+            background: #f1f5f9;
+            border-radius: 10px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 1.1rem;
+            letter-spacing: 0.05em;
+            color: #0f172a;
+            word-break: break-all;
+        }
+
+        .hint {
+            font-size: 0.875rem;
+            color: #64748b;
+            margin-bottom: 1.5rem;
+        }
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 0.625rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.75rem 1.25rem;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            text-decoration: none;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn[disabled] {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        .btn.primary {
+            background: #1a73e8;
+            color: white;
+        }
+
+        .btn.secondary {
+            background: #e8f0fe;
+            color: #1a73e8;
+        }
+
+        .btn.ghost {
+            background: #f1f5f9;
+            color: #334155;
+            padding: 0.75rem 1rem;
+            white-space: nowrap;
+        }
+
+        .summary {
+            text-align: left;
+            background: #f8fafc;
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .summary div {
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 0.35rem 0;
+        }
+
+        .summary dt {
+            color: #64748b;
+        }
+
+        .summary dd {
+            font-weight: 600;
+            color: #0f172a;
+            text-align: right;
+        }
+
+        .footnote {
+            margin-top: 1.25rem;
+            font-size: 0.8125rem;
+            color: #94a3b8;
+        }
+
+        .error {
+            color: #b91c1c;
+        }
+
+        .spinner {
+            width: 34px;
+            height: 34px;
+            margin: 0.5rem auto 1.5rem;
+            border: 3px solid #e2e8f0;
+            border-top-color: #1a73e8;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            font-size: 0;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+<body>
+<main class="card" id="app" aria-live="polite">
+    <div class="spinner"></div>
+    <h1>Проверяем платёж…</h1>
+</main>
+
+<script>
+    'use strict';
+
+    // Код платежа — последний сегмент пути: /donations/pay/NUX-1A2B3C4D
+    const CODE = decodeURIComponent(
+        window.location.pathname.split('/').filter(Boolean).pop() || ''
+    );
+    const POLL_INTERVAL_MS = 15000;
+    // ~10 минут автопроверки, потом только по кнопке
+    const MAX_ATTEMPTS = 40;
+
+    const app = document.getElementById('app');
+
+    let attempts = 0;
+    let timer = null;
+    let busy = false;
+    // Последние данные платежа — чтобы при сбое API не терять код и сумму
+    let pendingData = null;
+
+    function esc(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        }[char]));
+    }
+
+    function money(amount, currency) {
+        const value = Number(amount);
+        const text = Number.isFinite(value) ? value.toLocaleString('ru-RU') : amount;
+        return `${esc(text)} ${esc(currency || '')}`.trim();
+    }
+
+    // Даты в БД — наивный UTC, поэтому берём календарную часть как есть
+    function formatDate(value) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
+        return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
+    }
+
+    function stopPolling() {
+        if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    }
+
+    function schedule() {
+        stopPolling();
+        if (attempts >= MAX_ATTEMPTS) {
+            const note = document.getElementById('poll');
+            if (note) {
+                note.textContent = 'Автопроверка остановлена — нажмите «Проверить оплату».';
+            }
+            return;
+        }
+        attempts += 1;
+        timer = setTimeout(() => {
+            timer = null;
+            check();
+        }, POLL_INTERVAL_MS);
+    }
+
+    function renderPending(data, note) {
+        pendingData = data;
+        const url = data.donation_url
+            ? `<a class="btn primary" href="${esc(data.donation_url)}" target="_blank" rel="noopener">Перейти к оплате</a>`
+            : '';
+        const footer = note || 'Проверяем автоматически каждые 15 секунд.';
+        app.innerHTML = `
+            <div class="icon">⏳</div>
+            <h1>Ждём ваш донат</h1>
+            <p class="lead">
+                Переведите <b>${money(data.amount, data.currency)}</b>
+                и укажите код в сообщении к донату.
+            </p>
+            <div class="code-row">
+                <code>${esc(data.code)}</code>
+                <button class="btn ghost" type="button" data-action="copy">Скопировать</button>
+            </div>
+            <p class="hint">Текст сообщения: «${esc(data.message)}»</p>
+            <div class="actions">
+                ${url}
+                <button class="btn secondary" type="button" data-action="check">Я оплатил — проверить</button>
+            </div>
+            <p class="footnote" id="poll">${esc(footer)}</p>
+        `;
+    }
+
+    function renderSuccess(data) {
+        const expires = formatDate(data.expiration_date);
+        app.innerHTML = `
+            <div class="icon success">&#10003;</div>
+            <h1>Оплата прошла</h1>
+            <p class="lead">Донат получен, дни зачислены на услугу.</p>
+            <dl class="summary">
+                <div><dt>Начислено дней</dt><dd>${esc(data.days)}</dd></div>
+                ${data.service_name ? `<div><dt>Услуга</dt><dd>${esc(data.service_name)}</dd></div>` : ''}
+                ${expires ? `<div><dt>Действует до</dt><dd>${esc(expires)}</dd></div>` : ''}
+                <div><dt>Код платежа</dt><dd>${esc(data.code)}</dd></div>
+            </dl>
+            <div class="actions">
+                <a class="btn primary" href="/">На главную</a>
+            </div>
+        `;
+    }
+
+    function renderError(message, retry) {
+        app.innerHTML = `
+            <div class="icon">⚠️</div>
+            <h1 class="error">Не получилось</h1>
+            <p class="lead">${esc(message)}</p>
+            <div class="actions">
+                ${retry ? '<button class="btn secondary" type="button" data-action="check">Проверить ещё раз</button>' : ''}
+                <a class="btn ghost" href="/">На главную</a>
+            </div>
+        `;
+    }
+
+    function renderNotFound() {
+        app.innerHTML = `
+            <div class="icon">🔍</div>
+            <h1>Платёж не найден</h1>
+            <p class="lead">Проверьте ссылку — возможно, код в ней изменился.</p>
+            <div class="actions"><a class="btn primary" href="/">На главную</a></div>
+        `;
+    }
+
+    function handle(response, data) {
+        if (response.ok && data) {
+            if (data.status === 'success') {
+                stopPolling();
+                renderSuccess(data);
+                return;
+            }
+            renderPending(data);
+            schedule();
+            return;
+        }
+
+        if (response.status === 404) {
+            stopPolling();
+            renderNotFound();
+            return;
+        }
+
+        if (response.status === 502 || response.status === 503) {
+            const note = response.status === 503
+                ? 'Оплата через DonationAlerts пока не настроена.'
+                : 'DonationAlerts не отвечает — попробуем ещё раз.';
+            if (pendingData) {
+                renderPending(pendingData, note);
+            } else {
+                renderError(note, true);
+            }
+            schedule();
+            return;
+        }
+
+        renderError('Сервис оплаты вернул неожиданный ответ.', true);
+    }
+
+    async function readJson(response) {
+        try {
+            return await response.json();
+        } catch (error) {
+            return null;
+        }
+    }
+
+    async function load() {
+        try {
+            const response = await fetch(`/donations/pay/${encodeURIComponent(CODE)}/status`);
+            handle(response, await readJson(response));
+        } catch (error) {
+            if (pendingData) {
+                renderPending(pendingData, 'Нет связи с сервером — проверьте подключение.');
+            } else {
+                renderError('Нет связи с сервером. Проверьте подключение.', true);
+            }
+        }
+    }
+
+    async function check(manual) {
+        if (busy) return;
+        busy = true;
+        if (manual) {
+            // Ручная проверка возобновляет автопроверку
+            attempts = 0;
+        }
+
+        const button = app.querySelector('[data-action="check"]');
+        if (button) button.disabled = true;
+
+        try {
+            const response = await fetch(`/donations/pay/${encodeURIComponent(CODE)}/check`, {
+                method: 'POST',
+            });
+            handle(response, await readJson(response));
+        } catch (error) {
+            if (pendingData) {
+                renderPending(pendingData, 'Нет связи с сервером — проверьте подключение.');
+            } else {
+                renderError('Нет связи с сервером. Проверьте подключение.', true);
+            }
+            schedule();
+        } finally {
+            busy = false;
+        }
+    }
+
+    async function copyCode(button) {
+        try {
+            await navigator.clipboard.writeText(CODE);
+            button.textContent = 'Скопировано';
+        } catch (error) {
+            button.textContent = 'Выделите код вручную';
+        }
+        setTimeout(() => {
+            button.textContent = 'Скопировать';
+        }, 1600);
+    }
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-action]');
+        if (!button) return;
+
+        if (button.dataset.action === 'check') check(true);
+        if (button.dataset.action === 'copy') copyCode(button);
+    });
+
+    if (!CODE) {
+        renderNotFound();
+    } else {
+        load();
+    }
+</script>
+</body>
+</html>

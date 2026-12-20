@@ -163,6 +163,8 @@ async def test_choose_plan_single_service_shows_code(mocker):
     # Ссылка на донаты — URL-кнопкой
     urls = {b.url for row in markup.inline_keyboard for b in row if b.url}
     assert "https://www.donation.alerts/nux" in urls
+    # И ссылка на страницу оплаты, где статус проверяется автоматически
+    assert any(url.endswith("/donations/pay/NUX-1A2B3C4D") for url in urls)
     callback.answer.assert_awaited_once()
 
 

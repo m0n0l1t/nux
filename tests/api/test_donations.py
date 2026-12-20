@@ -61,6 +61,14 @@ def _donation(**kwargs) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
+@pytest.fixture(autouse=True)
+def _reset_check_cooldown():
+    """Пауза между проверками живёт в памяти модуля — сбрасываем между тестами."""
+    donations_module._last_check.clear()
+    yield
+    donations_module._last_check.clear()
+
+
 # ---- Тарифы ----
 
 async def test_plans_returns_configured_tariffs(client):
@@ -249,7 +257,130 @@ async def test_history_lists_payments(client, mocker):
     assert data[0]["status"] == "pending"
 
 
+# ---- Страница оплаты ----
+
+
+async def test_pay_page_returns_html(client):
+    response = await client.get("/donations/pay/NUX-1A2B3C4D")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "donations/pay" in response.text
+
+
+async def test_pay_status_shows_payment(client, mocker):
+    mocker.patch.object(
+        DonationRepository, "get_by_code", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_id",
+        AsyncMock(return_value=_service(name="Моя услуга")),
+    )
+
+    response = await client.get("/donations/pay/nux-1a2b3c4d/status")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["code"] == "NUX-1A2B3C4D"
+    assert data["status"] == "pending"
+    assert data["amount"] == 100.0
+    assert data["message"] == "Оплата Nux NUX-1A2B3C4D"
+    assert data["service_name"] == "Моя услуга"
+
+
+async def test_pay_status_unknown_code(client, mocker):
+    mocker.patch.object(DonationRepository, "get_by_code", AsyncMock(return_value=None))
+
+    response = await client.get("/donations/pay/NUX-00000000/status")
+
+    assert response.status_code == 404
+
+
+async def test_pay_check_credits_days(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        DonationRepository, "get_by_code", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        DonationRepository,
+        "verify",
+        AsyncMock(return_value=_payment(status="success")),
+    )
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_id",
+        AsyncMock(
+            return_value=_service(
+                name="Моя услуга", expiration_date=datetime(2026, 3, 1, 12, 0)
+            )
+        ),
+    )
+
+    response = await client.post("/donations/pay/NUX-1A2B3C4D/check")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert data["days"] == 30
+    assert data["expiration_date"].startswith("2026-03-01")
+
+
+async def test_pay_check_respects_cooldown(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        DonationRepository, "get_by_code", AsyncMock(return_value=_payment())
+    )
+    verify = mocker.patch.object(
+        DonationRepository, "verify", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=_service())
+    )
+
+    first = await client.post("/donations/pay/NUX-1A2B3C4D/check")
+    second = await client.post("/donations/pay/NUX-1A2B3C4D/check")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    # Второй запрос в пределах паузы в API DonationAlerts не ходит
+    verify.assert_awaited_once()
+
+
+async def test_pay_check_reports_api_failure(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        DonationRepository, "get_by_code", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        DonationRepository,
+        "verify",
+        AsyncMock(side_effect=httpx.ConnectError("down")),
+    )
+
+    response = await client.post("/donations/pay/NUX-1A2B3C4D/check")
+
+    assert response.status_code == 502
+
+
+async def test_pay_check_unavailable_when_not_configured(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", False)
+    mocker.patch.object(
+        DonationRepository, "get_by_code", AsyncMock(return_value=_payment())
+    )
+    verify = mocker.patch.object(DonationRepository, "verify", AsyncMock())
+
+    response = await client.post("/donations/pay/NUX-1A2B3C4D/check")
+
+    assert response.status_code == 503
+    verify.assert_not_awaited()
+
+
 # ---- Сопоставление донатов с платежом ----
+
+
+def test_normalize_code_uppercases_and_strips():
+    assert donation_repo_module.normalize_code(" nux-1a2b3c4d ") == "NUX-1A2B3C4D"
 
 @pytest.mark.parametrize(
     "donation_kwargs",

@@ -1,7 +1,9 @@
+import time
 from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import get_current_user
@@ -16,6 +18,7 @@ from core.schemas import (
     DonationIntentRequest,
     DonationIntentResponse,
     DonationPaymentRecord,
+    DonationPayStatusResponse,
     DonationPlanResponse,
     DonationPlansResponse,
     DonationStatusResponse,
@@ -27,6 +30,13 @@ from db.repositories import DonationRepository, ServiceRepository
 router = APIRouter(prefix="/donations", tags=["Donations"])
 
 NOT_CONFIGURED = "Оплата через DonationAlerts не настроена"
+PAYMENT_NOT_FOUND = "Платёж не найден"
+
+# Страница оплаты сама опрашивает статус, а каждый check — запрос в API
+# DonationAlerts. Пауза гасит случайные повторные нажатия и чужие запросы.
+CHECK_COOLDOWN_SECONDS = 5.0
+_last_check: dict[str, float] = {}
+_MAX_COOLDOWN_KEYS = 1024
 
 
 def _intent_response(payment) -> DonationIntentResponse:
@@ -89,7 +99,7 @@ async def check_donation_intent(
 
     payment = await DonationRepository.get_by_id(db, payment_id, current_user.id)
     if not payment:
-        raise HTTPException(404, "Платёж не найден")
+        raise HTTPException(404, PAYMENT_NOT_FOUND)
 
     try:
         payment = await DonationRepository.verify(db, payment)
@@ -118,3 +128,77 @@ async def list_donation_payments(
 ):
     """История платежей через DonationAlerts."""
     return await DonationRepository.list_by_user(db, current_user.id)
+
+
+# ---- Публичная страница оплаты ----
+
+
+async def _pay_status(db: AsyncSession, payment) -> DonationPayStatusResponse:
+    """Данные страницы оплаты: код, сумма, срок и статус."""
+    service = None
+    if payment.service_id is not None:
+        service = await ServiceRepository.get_by_id(
+            db, payment.service_id, payment.user_id
+        )
+
+    return DonationPayStatusResponse(
+        code=payment.code,
+        status=payment.status,
+        amount=payment.amount,
+        currency=payment.currency,
+        days=payment.days,
+        message=build_donation_message(payment.code),
+        donation_url=DONATION_ALERTS_DONATION_URL or "",
+        service_name=service.name if service else None,
+        expiration_date=service.expiration_date if service else None,
+    )
+
+
+@router.get("/pay/{code}", response_class=FileResponse, include_in_schema=False)
+async def donation_pay_page(code: str):
+    """Страница статуса оплаты — статика, данные подтягивает JS."""
+    return FileResponse("static/donation_pay.html")
+
+
+@router.get("/pay/{code}/status", response_model=DonationPayStatusResponse)
+async def get_donation_pay_status(
+    code: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Статус платежа по коду — без авторизации, чтобы страница открывалась из бота."""
+    payment = await DonationRepository.get_by_code(db, code)
+    if payment is None:
+        raise HTTPException(404, PAYMENT_NOT_FOUND)
+    return await _pay_status(db, payment)
+
+
+@router.post("/pay/{code}/check", response_model=DonationPayStatusResponse)
+async def check_donation_pay_status(
+    code: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Проверяет донат и возвращает статус платежа для страницы оплаты."""
+    payment = await DonationRepository.get_by_code(db, code)
+    if payment is None:
+        raise HTTPException(404, PAYMENT_NOT_FOUND)
+    if not DONATION_ALERTS_ENABLED:
+        raise HTTPException(503, NOT_CONFIGURED)
+
+    now = time.monotonic()
+    if payment.status != "success":
+        last = _last_check.get(payment.code, 0.0)
+        if now - last < CHECK_COOLDOWN_SECONDS:
+            return await _pay_status(db, payment)
+
+        if len(_last_check) >= _MAX_COOLDOWN_KEYS:
+            _last_check.clear()
+        _last_check[payment.code] = now
+
+        try:
+            payment = await DonationRepository.verify(db, payment)
+        except (httpx.HTTPError, RuntimeError) as exc:
+            raise HTTPException(
+                502, "DonationAlerts недоступен, попробуйте позже"
+            ) from exc
+
+    return await _pay_status(db, payment)

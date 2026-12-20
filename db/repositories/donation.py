@@ -37,6 +37,11 @@ def generate_code() -> str:
     return f"{CODE_PREFIX}-{secrets.token_hex(4).upper()}"
 
 
+def normalize_code(code: str) -> str:
+    """Код в том виде, в каком он лежит в БД (код приходит из URL)."""
+    return (code or "").strip().upper()
+
+
 def _make_client() -> DonationAlertsClient:
     """Клиент DonationAlerts по настройкам из env."""
     return DonationAlertsClient(
@@ -105,6 +110,16 @@ class DonationRepository:
             )
             .order_by(DonationPayment.created_at.desc())
             .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    async def get_by_code(db: AsyncSession, code: str) -> DonationPayment | None:
+        """Платёж по коду из сообщения к донату (публичная страница оплаты)."""
+        result = await db.execute(
+            select(DonationPayment).where(
+                DonationPayment.code == normalize_code(code)
+            )
         )
         return result.scalar_one_or_none()
 
