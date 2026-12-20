@@ -1,0 +1,370 @@
+"""Тесты оплаты через DonationAlerts. Внешний API и репозитории замоканы."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import httpx
+import pytest
+
+from db.models import DonationPayment, Service
+from db.repositories import DonationRepository, ServiceRepository
+from db.repositories import donation as donation_repo_module
+from routers import donations as donations_module
+
+
+def _payment(**kwargs) -> DonationPayment:
+    values = {
+        "id": 5,
+        "user_id": 1,
+        "service_id": 3,
+        "code": "NUX-1A2B3C4D",
+        "amount": 100.0,
+        "currency": "RUB",
+        "days": 30,
+        "status": "pending",
+        "external_id": None,
+        "message": None,
+        "created_at": datetime(2026, 1, 1),
+        "completed_at": None,
+    }
+    values.update(kwargs)
+    return DonationPayment(**values)
+
+
+def _service(**kwargs) -> Service:
+    values = {
+        "id": 3,
+        "user_id": 1,
+        "service_type": "wireguard",
+        "name": "Услуга",
+        "expiration_date": datetime(2026, 1, 1),
+        "is_active": True,
+        "expiry_notified_at": None,
+        "updated_at": None,
+    }
+    values.update(kwargs)
+    return Service(**values)
+
+
+def _donation(**kwargs) -> SimpleNamespace:
+    base = {
+        "id": 77,
+        "message": "оплата NUX-1A2B3C4D",
+        "amount": 100.0,
+        "currency": "RUB",
+        "created_at": None,
+        "username": "donator",
+        "name": "Донат",
+    }
+    base.update(kwargs)
+    return SimpleNamespace(**base)
+
+
+# ---- Тарифы ----
+
+async def test_plans_returns_configured_tariffs(client):
+    response = await client.get("/donations/plans")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert isinstance(data["enabled"], bool)
+    assert data["currency"]
+    assert data["plans"]
+    plan = data["plans"][0]
+    assert {"id", "days", "amount", "currency"} <= plan.keys()
+    assert plan["days"] > 0
+
+
+# ---- Создание платежа ----
+
+async def test_intent_returns_code_and_link(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        donations_module,
+        "DONATION_ALERTS_DONATION_URL",
+        "https://www.donation.alerts/nux",
+    )
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_id",
+        AsyncMock(return_value=_service(id=3)),
+    )
+    create = mocker.patch.object(
+        DonationRepository, "create_intent", AsyncMock(return_value=_payment())
+    )
+
+    response = await client.post(
+        "/donations/intent", json={"service_id": 3, "plan_id": "30d"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == 5
+    assert data["code"] == "NUX-1A2B3C4D"
+    assert data["message"] == "Оплата Nux NUX-1A2B3C4D"
+    assert data["donation_url"] == "https://www.donation.alerts/nux"
+    assert data["amount"] == 100.0
+    assert data["days"] == 30
+    create.assert_awaited_once()
+    # user_id берётся из текущего пользователя, а не из тела запроса
+    assert create.await_args.args[1] == 1
+
+
+async def test_intent_requires_existing_service(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=None))
+    create = mocker.patch.object(DonationRepository, "create_intent", AsyncMock())
+
+    response = await client.post(
+        "/donations/intent", json={"service_id": 99, "plan_id": "30d"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Услуга не найдена"
+    create.assert_not_awaited()
+
+
+async def test_intent_rejects_unknown_plan(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=_service())
+    )
+    mocker.patch.object(
+        DonationRepository,
+        "create_intent",
+        AsyncMock(side_effect=ValueError("Неизвестный тариф")),
+    )
+
+    response = await client.post(
+        "/donations/intent", json={"service_id": 3, "plan_id": "nope"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Неизвестный тариф"
+
+
+async def test_intent_unavailable_when_not_configured(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", False)
+    get_service = mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock())
+
+    response = await client.post(
+        "/donations/intent", json={"service_id": 3, "plan_id": "30d"}
+    )
+
+    assert response.status_code == 503
+    get_service.assert_not_awaited()
+
+
+# ---- Проверка платежа ----
+
+async def test_check_success_returns_days_and_expiration(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        DonationRepository, "get_by_id", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        DonationRepository,
+        "verify",
+        AsyncMock(return_value=_payment(status="success")),
+    )
+    expires = datetime(2026, 3, 1, 12, 0)
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_id",
+        AsyncMock(return_value=_service(expiration_date=expires)),
+    )
+
+    response = await client.post("/donations/intent/5/check")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == 5
+    assert data["status"] == "success"
+    assert data["days"] == 30
+    assert data["expiration_date"].startswith("2026-03-01")
+
+
+async def test_check_pending_returns_zero_days(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        DonationRepository, "get_by_id", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        DonationRepository, "verify", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_id",
+        AsyncMock(return_value=_service(expiration_date=None)),
+    )
+
+    response = await client.post("/donations/intent/5/check")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "pending"
+    assert data["days"] == 0
+
+
+async def test_check_unknown_payment(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(DonationRepository, "get_by_id", AsyncMock(return_value=None))
+
+    response = await client.post("/donations/intent/404/check")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Платёж не найден"
+
+
+async def test_check_reports_api_failure(client, mocker):
+    mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
+    mocker.patch.object(
+        DonationRepository, "get_by_id", AsyncMock(return_value=_payment())
+    )
+    mocker.patch.object(
+        DonationRepository,
+        "verify",
+        AsyncMock(side_effect=httpx.ConnectError("down")),
+    )
+
+    response = await client.post("/donations/intent/5/check")
+
+    assert response.status_code == 502
+
+
+# ---- История ----
+
+async def test_history_lists_payments(client, mocker):
+    mocker.patch.object(
+        DonationRepository, "list_by_user", AsyncMock(return_value=[_payment()])
+    )
+
+    response = await client.get("/donations/payments")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["amount"] == 100.0
+    assert data[0]["status"] == "pending"
+
+
+# ---- Сопоставление донатов с платежом ----
+
+@pytest.mark.parametrize(
+    "donation_kwargs",
+    [
+        {"message": "ОПЛАТА nux-1a2b3c4d"},  # регистр не важен
+        {"message": "спасибо! NUX-1A2B3C4D"},  # код внутри текста
+        {"amount": 150.0},  # заплатили больше
+    ],
+)
+def test_donation_matches_code_and_amount(donation_kwargs):
+    assert DonationRepository._matches(_donation(**donation_kwargs), _payment())
+
+
+@pytest.mark.parametrize(
+    "donation_kwargs",
+    [
+        {"message": "без кода"},
+        {"message": None},
+        {"amount": 99.0},  # недоплата
+        {"currency": "USD"},  # другая валюта
+    ],
+)
+def test_donation_does_not_match(donation_kwargs):
+    assert not DonationRepository._matches(_donation(**donation_kwargs), _payment())
+
+
+# ---- Начисление дней ----
+
+async def test_verify_credits_days_and_is_idempotent(mocker):
+    client = MagicMock()
+    client.get_donations = AsyncMock(return_value=[_donation()])
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    mocker.patch.object(
+        donation_repo_module, "DonationAlertsClient", return_value=client
+    )
+    mocker.patch.object(
+        DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    service = _service(
+        expiration_date=now,
+        is_active=False,
+        expiry_notified_at=now,
+        updated_at=now,
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=service)
+    )
+    db = AsyncMock()
+    payment = _payment()
+
+    result = await DonationRepository.verify(db, payment)
+
+    assert result.status == "success"
+    assert result.external_id == "77"
+    assert result.message == "оплата NUX-1A2B3C4D"
+    # 30 дней добавлены от текущего срока, услуга снова активна
+    assert now + timedelta(days=30) <= service.expiration_date
+    assert service.expiration_date < now + timedelta(days=30, seconds=5)
+    assert service.is_active is True
+    assert service.expiry_notified_at is None
+    db.commit.assert_awaited()
+
+    # Повторная проверка уже подтверждённого платежа в API не ходит
+    client.get_donations.reset_mock()
+    await DonationRepository.verify(db, result)
+    client.get_donations.assert_not_awaited()
+
+
+async def test_verify_skips_donation_used_by_another_payment(mocker):
+    client = MagicMock()
+    client.get_donations = AsyncMock(return_value=[_donation()])
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    mocker.patch.object(
+        donation_repo_module, "DonationAlertsClient", return_value=client
+    )
+    mocker.patch.object(
+        DonationRepository,
+        "get_by_external_id",
+        AsyncMock(return_value=_payment(id=99, status="success")),
+    )
+    db = AsyncMock()
+
+    result = await DonationRepository.verify(db, _payment())
+
+    assert result.status == "pending"
+    assert result.external_id is None
+    db.commit.assert_not_awaited()
+
+
+async def test_extend_expiration_stacks_remaining_days():
+    now = datetime(2026, 1, 1, 12, 0)
+    service = _service(
+        expiration_date=datetime(2026, 1, 11, 12, 0),  # ещё 10 дней
+        is_active=False,
+        expiry_notified_at=now,
+    )
+
+    expires = ServiceRepository.extend_expiration(service, 30, now=now)
+
+    assert expires == datetime(2026, 2, 10, 12, 0)
+    assert service.is_active is True
+    assert service.expiry_notified_at is None
+
+
+async def test_extend_expiration_restarts_from_now_if_expired():
+    now = datetime(2026, 1, 1, 12, 0)
+    service = _service(
+        expiration_date=datetime(2025, 12, 1, 12, 0),  # уже истёк
+        is_active=False,
+        expiry_notified_at=now,
+    )
+
+    expires = ServiceRepository.extend_expiration(service, 30, now=now)
+
+    assert expires == datetime(2026, 1, 31, 12, 0)
