@@ -1,0 +1,18 @@
+# Образ не должен содержать секреты и локальные артефакты:
+# Dockerfile делает COPY . ., а env-файлы передаются в контейнер через compose.
+.git
+.gitignore
+.github
+.idea
+.venv
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache
+.ruff_cache
+data/
+*.db
+*.log
+tests/

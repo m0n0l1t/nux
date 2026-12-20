@@ -3,6 +3,8 @@
 /.idea/
 *.pyd
 .env
+.env.local
+.env.server
 __pycache__/
 *.log
 *.db

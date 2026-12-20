@@ -4,10 +4,10 @@ services:
     container_name: fastapi_project
     restart: always
     env_file:
-      - .env
+      - .env.server
     environment:
       - PYTHONUNBUFFERED=1
-      # Прод всегда на PostgreSQL, даже если LOCAL_MODE попал в .env
+      # Прод всегда на PostgreSQL, даже если LOCAL_MODE попал в .env.server
       - LOCAL_MODE=0
     depends_on:
       - db
@@ -18,7 +18,7 @@ services:
     image: postgres:15
     container_name: postgres_db
     env_file:
-      - .env
+      - .env.server
     ports:
       - "5432:5432"
     volumes:

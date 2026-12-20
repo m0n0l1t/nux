@@ -45,7 +45,7 @@ jobs:
           script: |
             set -e
             cd /root/nux
-            cat > .env << 'EOF'
+            cat > .env.server << 'EOF'
             ${{ secrets.ENV_FILE_CONTENT }}
             EOF
             # Приводим рабочую копию к состоянию ветки: `git pull` молча падал

@@ -2,10 +2,29 @@ import os
 
 from dotenv import load_dotenv
 
-load_dotenv()
-
 # Корень проекта: относительные пути (static/, data/) считаются от него.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def resolve_env_file() -> str:
+    """Выбирает файл окружения.
+
+    Приоритет: переменная `ENV_FILE`, затем первый существующий файл из
+    `.env.local` (локальные запуски), `.env.server` (сервер, пишется деплоем)
+    и `.env` (fallback для CI и старых копий).
+    """
+    explicit = os.getenv("ENV_FILE")
+    if explicit:
+        return explicit
+    for name in (".env.local", ".env.server", ".env"):
+        candidate = os.path.join(BASE_DIR, name)
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(BASE_DIR, ".env")
+
+
+ENV_FILE = resolve_env_file()
+load_dotenv(ENV_FILE)
 
 
 def get_required_env(key: str, default: str | None = None) -> str:
@@ -49,7 +68,7 @@ def _env_flag(key: str, default: bool = False) -> bool:
 
 # Локальный режим: данные пишутся в отдельную SQLite-базу (data/nux_local.db)
 # вместо PostgreSQL. Внешние сервисы — Amnesia и Remnawave — работают по боевым
-# настройкам из .env, чтобы локально можно было проверять реальные сценарии.
+# настройкам из env-файла, чтобы локально можно было проверять реальные сценарии.
 LOCAL_MODE = _env_flag("LOCAL_MODE")
 
 POSTGRES_USER=os.getenv("POSTGRES_USER")
