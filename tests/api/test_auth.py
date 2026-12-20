@@ -19,7 +19,7 @@ async def test_register_invalid_invite(client, mocker):
     response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid invite"
+    assert response.json()["detail"] == "Инвайт не найден"
 
 
 async def test_register_expired_invite(client, mocker):
@@ -33,7 +33,7 @@ async def test_register_expired_invite(client, mocker):
     response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invite expired"
+    assert response.json()["detail"] == "Срок действия инвайта истёк"
 
 
 async def test_register_username_taken(client, mocker):
@@ -48,7 +48,7 @@ async def test_register_username_taken(client, mocker):
     response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Username exists"
+    assert response.json()["detail"] == "Логин уже занят"
 
 
 async def test_register_success(client, mocker):
@@ -95,7 +95,9 @@ async def test_register_used_invite_with_password_rejected(client, mocker):
     response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Account already has credentials. Please log in."
+    assert response.json()["detail"] == (
+        "У этого аккаунта уже есть логин и пароль — войдите под ними"
+    )
     attach.assert_not_awaited()
 
 
@@ -109,7 +111,7 @@ async def test_register_used_invite_username_taken(client, mocker):
     response = await client.post("/auth/register", json=REGISTER_PAYLOAD)
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Username exists"
+    assert response.json()["detail"] == "Логин уже занят"
 
 
 async def test_login_invalid_credentials(client, mocker):

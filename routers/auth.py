@@ -28,16 +28,18 @@ async def _attach_credentials(
     """
     user_id = invite.used_by_user_id
     if user_id is None:
-        raise HTTPException(400, "Invalid invite")
+        raise HTTPException(400, "Инвайт недействителен")
     user = await UserRepository.get_by_id(db, user_id)
     if user is None:
-        raise HTTPException(400, "Invalid invite")
+        raise HTTPException(400, "Инвайт недействителен")
     if user.hashed_password:
-        raise HTTPException(400, "Account already has credentials. Please log in.")
+        raise HTTPException(
+            400, "У этого аккаунта уже есть логин и пароль — войдите под ними"
+        )
 
     linked = await UserRepository.attach_credentials(db, user, username, password)
     if linked is None:
-        raise HTTPException(400, "Username exists")
+        raise HTTPException(400, "Логин уже занят")
     return linked
 
 
@@ -48,9 +50,9 @@ async def register(
 ):
     invite = await InviteRepository.get_by_code(db, request.invite_code)
     if not invite:
-        raise HTTPException(400, "Invalid invite")
+        raise HTTPException(400, "Инвайт не найден")
     if invite.expires_at and invite.expires_at < datetime.now():
-        raise HTTPException(400, "Invite expired")
+        raise HTTPException(400, "Срок действия инвайта истёк")
 
     # Инвайт уже использован: аккаунт заведён через бота. Если пароля ещё нет —
     # привязываем логин/пароль к той же записи, а не создаём дубликат.
@@ -61,7 +63,7 @@ async def register(
         return {"message": "Credentials linked", "user_id": user.id}
 
     if await UserRepository.get_by_username(db, request.username):
-        raise HTTPException(400, "Username exists")
+        raise HTTPException(400, "Логин уже занят")
 
     user = await UserRepository.create(db, request.username, request.password, request.invite_code)
     invite.used_by_user_id = user.id
@@ -82,9 +84,11 @@ async def link_credentials(
     """
     invite = await InviteRepository.get_by_code(db, request.invite_code)
     if not invite:
-        raise HTTPException(400, "Invalid invite code")
+        raise HTTPException(400, "Инвайт не найден")
     if not invite.used_by_user_id:
-        raise HTTPException(400, "Invite is not used yet. Register in the Telegram bot first.")
+        raise HTTPException(
+            400, "Инвайт ещё не использован — сначала зарегистрируйтесь в боте"
+        )
 
     user = await _attach_credentials(db, invite, request.username, request.password)
     return {"message": "Credentials linked successfully", "user_id": user.id}

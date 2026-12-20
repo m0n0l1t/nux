@@ -17,6 +17,7 @@ from db.database import (
     ensure_donation_payment_donations_table,
     ensure_donation_payments_table,
     ensure_expiry_notified_column,
+    ensure_invites_table,
     init_db,
 )
 from db.init_servers import init_servers
@@ -92,6 +93,8 @@ async def lifespan(app: FastAPI):
     await ensure_donation_alert_tokens_table()
     # Зачёты донатов по платежу: донатов с одним кодом может быть несколько
     await ensure_donation_payment_donations_table()
+    # Инвайты: без таблицы не работает регистрация по ссылке-приглашению
+    await ensure_invites_table()
 
     tasks: list[asyncio.Task] = []
     tg_bot = None

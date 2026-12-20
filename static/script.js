@@ -36,6 +36,29 @@ function escapeHtml(str) {
 }
 
 /**
+ * Достаёт текст ошибки из тела ответа FastAPI.
+ *
+ * Причина лежит в `detail`: строка для бизнес-ошибок и список объектов для
+ * ошибок валидации (422). Раньше `throw` стоял внутри `try` с пустым
+ * `catch`, поэтому разобранный `detail` терялся и пользователь видел сырой JSON.
+ */
+function extractErrorMessage(errorText) {
+    try {
+        const { detail } = JSON.parse(errorText);
+        if (typeof detail === 'string') return detail;
+        if (Array.isArray(detail)) {
+            const messages = detail
+                .map(item => item && item.msg)
+                .filter(Boolean);
+            if (messages.length) return messages.join('; ');
+        }
+    } catch {
+        // Ответ не JSON — показываем как есть
+    }
+    return errorText;
+}
+
+/**
  * Универсальный API клиент с обработкой ошибок
  */
 async function apiCall(path, options = {}) {
@@ -52,13 +75,7 @@ async function apiCall(path, options = {}) {
     }
     
     if (!response.ok) {
-        const errorText = await response.text();
-        try {
-            const errorJson = JSON.parse(errorText);
-            throw new Error(errorJson.detail || errorText);
-        } catch {
-            throw new Error(errorText);
-        }
+        throw new Error(extractErrorMessage(await response.text()));
     }
     
     // Пустой ответ
@@ -78,6 +95,26 @@ function setLoading(elementId, loading) {
     } else {
         delete el.dataset.loading;
     }
+}
+
+/**
+ * Показывает ошибку под формой.
+ *
+ * У блоков ошибок класс `hidden` (`display: none !important`), поэтому одного
+ * `textContent` мало — без снятия класса сообщение никогда не видно.
+ */
+function showError(elementId, message) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('hidden');
+}
+
+function clearError(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = '';
+    el.classList.add('hidden');
 }
 
 // ========== Модальные окна ==========
@@ -118,8 +155,15 @@ function setInviteCode(code, locked) {
 function applyInviteFromUrl() {
     const inviteCode = new URLSearchParams(window.location.search).get('invite');
     if (!inviteCode) return;
-    // Уже вошли — регистрация по инвайту не нужна
-    if (jwtToken) return;
+    // Уже вошли — форма регистрации не открывается. Говорим об этом прямо,
+    // иначе переход по ссылке выглядит как «ничего не произошло».
+    if (jwtToken) {
+        alert(
+            'Вы уже вошли в аккаунт, поэтому форма регистрации не открыта. ' +
+            'Ссылка-приглашение предназначена для нового пользователя.'
+        );
+        return;
+    }
     setInviteCode(inviteCode.trim(), true);
     showRegisterModal();
 }
@@ -174,12 +218,12 @@ async function login() {
     const password = document.getElementById('loginPassword').value;
     
     if (!username || !password) {
-        document.getElementById('loginError').textContent = 'Заполните все поля';
+        showError('loginError', 'Заполните все поля');
         return;
     }
     
     setLoading('loginBtn', true);
-    document.getElementById('loginError').textContent = '';
+    clearError('loginError');
     
     try {
         const data = await apiCall('/auth/token', {
@@ -201,9 +245,9 @@ async function login() {
         // Очистка формы
         document.getElementById('loginUsername').value = '';
         document.getElementById('loginPassword').value = '';
-        document.getElementById('loginError').textContent = '';
+        clearError('loginError');
     } catch (err) {
-        document.getElementById('loginError').textContent = err.message;
+        showError('loginError', err.message);
     } finally {
         setLoading('loginBtn', false);
     }
@@ -215,17 +259,24 @@ async function register() {
     const password = document.getElementById('regPassword').value;
     
     if (!inviteCode || !username || !password) {
-        document.getElementById('registerError').textContent = 'Заполните обязательные поля';
+        showError('registerError', 'Заполните обязательные поля');
+        return;
+    }
+
+    // Границы как в схеме UserRegisterRequest: длину проверяем до запроса,
+    // иначе 422 приходит списком и объяснить его пользователю тяжело.
+    if (username.length < 3 || username.length > 100) {
+        showError('registerError', 'Логин должен быть от 3 до 100 символов');
         return;
     }
     
     if (password.length < 6) {
-        document.getElementById('registerError').textContent = 'Пароль должен быть не менее 6 символов';
+        showError('registerError', 'Пароль должен быть не менее 6 символов');
         return;
     }
     
     setLoading('registerBtn', true);
-    document.getElementById('registerError').textContent = '';
+    clearError('registerError');
     
     try {
         const result = await apiCall('/auth/register', {
@@ -254,9 +305,9 @@ async function register() {
         setInviteCode('', false);
         document.getElementById('regUsername').value = '';
         document.getElementById('regPassword').value = '';
-        document.getElementById('registerError').textContent = '';
+        clearError('registerError');
     } catch (err) {
-        document.getElementById('registerError').textContent = err.message;
+        showError('registerError', err.message);
     } finally {
         setLoading('registerBtn', false);
     }

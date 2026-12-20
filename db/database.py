@@ -218,3 +218,35 @@ async def ensure_donation_payment_donations_table():
                 "ON donation_payment_donations (payment_id)"
             )
         )
+
+
+# Инвайты: без этой таблицы регистрация по ссылке падает, а исправления
+# лежат в `migrations/versions`, которые в `.gitignore` и на сервер не
+# выкатываются. Создаём здесь, как и остальные новые таблицы.
+INVITES_DDL = (
+    "CREATE TABLE IF NOT EXISTS invites ("
+    " id SERIAL PRIMARY KEY,"
+    " code VARCHAR(36) NOT NULL,"
+    " creator_user_id INTEGER NOT NULL REFERENCES users(id),"
+    " used_by_user_id INTEGER REFERENCES users(id),"
+    " created_at TIMESTAMP NOT NULL,"
+    " used_at TIMESTAMP,"
+    " expires_at TIMESTAMP"
+    ")"
+)
+
+
+async def ensure_invites_table():
+    """Создаёт `invites` и уникальный индекс по коду, если их ещё нет."""
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицу с нужными колонками.
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(text(INVITES_DDL))
+        await conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_invites_code "
+                "ON invites (code)"
+            )
+        )
