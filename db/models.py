@@ -78,6 +78,9 @@ class DonationPayment(Base):
     указывает в сообщении код `code`. Пока донат не найден в API, платёж висит
     в статусе `pending`. После подтверждения к услуге добавляются `days` дней,
     а id доната сохраняется в `external_id`, чтобы один донат не зачли дважды.
+
+    Донатов с одним кодом может быть несколько: все они зачитываются (см.
+    `DonationPaymentDonation`), а `credited_days` хранит сумму начисленных дней.
     """
     __tablename__ = "donation_payments"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -91,6 +94,9 @@ class DonationPayment(Base):
     amount: Mapped[float] = mapped_column(Float, nullable=False)
     currency: Mapped[str] = mapped_column(String(10), default="RUB")
     days: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Сколько дней начислено по факту: донатов с одним кодом может быть
+    # несколько, тогда это больше `days`. NULL — платёж ещё не подтверждён.
+    credited_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending")
     # id доната в DonationAlerts — заполняется при подтверждении
     external_id: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
@@ -101,6 +107,30 @@ class DonationPayment(Base):
 
     user = relationship("User", back_populates="donation_payments")
     service = relationship("Service")
+
+
+class DonationPaymentDonation(Base):
+    """Донат, зачтённый платежу.
+
+    С одним кодом может прийти несколько донатов: пользователь отправил
+    несколько раз или донат задвоился. Каждый зачитывается один раз, поэтому
+    его id лежит отдельной строкой: в `DonationPayment.external_id` помещается
+    только первый донат. Так же защищаемся от зачёта одного доната двум
+    платежам.
+    """
+    __tablename__ = "donation_payment_donations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(
+        ForeignKey("donation_payments.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    # id доната в DonationAlerts — уникален: один донат — один зачёт
+    donation_id: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    # Сколько дней начислено за этот донат (пропорционально его сумме)
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)
 
 
 class DonationAlertToken(Base):

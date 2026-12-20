@@ -62,6 +62,7 @@ def _payment(**kwargs) -> SimpleNamespace:
         "amount": 100.0,
         "currency": "RUB",
         "days": 30,
+        "credited_days": None,
         "status": "pending",
         "external_id": None,
         "message": None,

@@ -461,7 +461,19 @@ def _mock_tokens(mocker) -> None:
     )
 
 
-def _mock_client(mocker, donations: list) -> MagicMock:
+def _mock_credits(mocker, credited: dict[str, int] | None = None) -> AsyncMock:
+    """Зачёты донатов по платежам: по умолчанию ничего не зачтено.
+
+    Возвращает мок `_credited` — в него же подкладываем «уже зачтённые» донаты.
+    """
+    return mocker.patch.object(
+        DonationRepository, "_credited", AsyncMock(return_value=credited or {})
+    )
+
+
+def _mock_client(
+    mocker, donations: list, credited: dict[str, int] | None = None
+) -> MagicMock:
     """Клиент DonationAlerts, который отдаёт заданные донаты."""
     client = MagicMock()
     client.access_token = None
@@ -474,6 +486,7 @@ def _mock_client(mocker, donations: list) -> MagicMock:
         donation_repo_module, "DonationAlertsClient", return_value=client
     )
     _mock_tokens(mocker)
+    _mock_credits(mocker, credited)
     return client
 
 
@@ -533,8 +546,10 @@ async def test_verify_logs_confirmed_donation(mocker, caplog):
         ServiceRepository, "get_by_id", AsyncMock(return_value=None)
     )
     caplog.set_level(logging.INFO)
+    db = AsyncMock()
+    db.add = MagicMock()
 
-    result = await DonationRepository.verify(AsyncMock(), _payment())
+    result = await DonationRepository.verify(db, _payment())
 
     assert result.status == "success"
     assert "подтверждён донатом #77 100 RUB" in caplog.text
@@ -552,6 +567,7 @@ async def test_verify_credits_days_and_is_idempotent(mocker):
         donation_repo_module, "DonationAlertsClient", return_value=client
     )
     _mock_tokens(mocker)
+    _mock_credits(mocker)
     mocker.patch.object(
         DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
     )
@@ -566,6 +582,7 @@ async def test_verify_credits_days_and_is_idempotent(mocker):
         ServiceRepository, "get_by_id", AsyncMock(return_value=service)
     )
     db = AsyncMock()
+    db.add = MagicMock()
     payment = _payment()
 
     result = await DonationRepository.verify(db, payment)
@@ -573,17 +590,149 @@ async def test_verify_credits_days_and_is_idempotent(mocker):
     assert result.status == "success"
     assert result.external_id == "77"
     assert result.message == "оплата NUX-1A2B3C4D"
+    assert result.credited_days == 30
     # 30 дней добавлены от текущего срока, услуга снова активна
     assert now + timedelta(days=30) <= service.expiration_date
     assert service.expiration_date < now + timedelta(days=30, seconds=5)
     assert service.is_active is True
     assert service.expiry_notified_at is None
-    db.commit.assert_awaited()
+    db.commit.assert_awaited_once()
 
-    # Повторная проверка уже подтверждённого платежа в API не ходит
-    client.get_donations.reset_mock()
-    await DonationRepository.verify(db, result)
-    client.get_donations.assert_not_awaited()
+    # Повторная проверка: донат уже зачтён — дни не добавляются второй раз
+    credited_at = service.expiration_date
+    _mock_credits(mocker, {"77": result.id})
+
+    again = await DonationRepository.verify(db, result)
+
+    assert again.status == "success"
+    assert again.credited_days == 30
+    assert service.expiration_date == credited_at
+    assert db.commit.await_count == 1
+
+
+# ---- Несколько донатов с одним кодом ----
+
+
+@pytest.mark.parametrize(
+    ("amount", "expected_days"),
+    [
+        (100.0, 30),  # ровно тариф
+        (150.0, 45),  # в полтора раза больше
+        (250.0, 75),  # тариф 90 дней — 675 дней не нужны: берём пропорцию
+        (99.0, 30),  # недоплата не уводит в минус
+    ],
+)
+def test_days_for_is_proportional(amount, expected_days):
+    """Дни считаются пропорционально сумме тарифа."""
+    assert DonationRepository._days_for(_payment(), _donation(amount=amount)) == (
+        expected_days
+    )
+
+
+async def test_verify_credits_all_donations_with_same_code(mocker):
+    """Три доната с одним кодом — зачитываются все, дни складываются."""
+    _mock_client(
+        mocker, [_donation(id=77), _donation(id=78), _donation(id=79)]
+    )
+    mocker.patch.object(
+        DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    service = _service(
+        expiration_date=now,
+        is_active=False,
+        expiry_notified_at=now,
+        updated_at=now,
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=service)
+    )
+    db = AsyncMock()
+    db.add = MagicMock()
+
+    result = await DonationRepository.verify(db, _payment())
+
+    assert result.status == "success"
+    assert result.credited_days == 90
+    assert result.external_id == "77"
+    assert now + timedelta(days=90) <= service.expiration_date
+    assert service.expiration_date < now + timedelta(days=90, seconds=5)
+    # Каждый донат записан отдельной строкой зачёта
+    assert [call.args[0].donation_id for call in db.add.call_args_list] == [
+        "77",
+        "78",
+        "79",
+    ]
+
+
+async def test_verify_credits_bigger_donation_proportionally(mocker):
+    """Донат больше тарифа: 250 при тарифе 100 за 30 дней — это 75 дней."""
+    _mock_client(mocker, [_donation(amount=250.0)])
+    mocker.patch.object(
+        DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=None)
+    )
+    db = AsyncMock()
+    db.add = MagicMock()
+
+    result = await DonationRepository.verify(db, _payment())
+
+    assert result.status == "success"
+    assert result.credited_days == 75
+    assert db.add.call_args.args[0].days == 75
+
+
+async def test_verify_credits_late_donation_for_paid_payment(mocker):
+    """Донат, пришедший после подтверждения, тоже зачитывается."""
+    _mock_client(
+        mocker, [_donation(id=77), _donation(id=78)], credited={"77": 5}
+    )
+    mocker.patch.object(
+        DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    service = _service(expiration_date=now + timedelta(days=10))
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=service)
+    )
+    db = AsyncMock()
+    db.add = MagicMock()
+    payment = _payment(status="success", external_id="77", credited_days=30)
+
+    result = await DonationRepository.verify(db, payment)
+
+    assert result.status == "success"
+    assert result.credited_days == 60
+    # Зачли только новый донат, дни добавились к текущему сроку
+    assert db.add.call_args.args[0].donation_id == "78"
+    assert service.expiration_date == now + timedelta(days=40)
+
+
+async def test_verify_does_not_credit_same_donation_twice(mocker):
+    """Донат уже зачтён этому платежу — повторно не начисляем."""
+    client = _mock_client(mocker, [_donation()], credited={"77": 5})
+    db = AsyncMock()
+
+    result = await DonationRepository.verify(db, _payment(id=5))
+
+    assert result.status == "pending"
+    assert result.credited_days is None
+    client.get_donations.assert_awaited_once()
+    db.commit.assert_not_awaited()
+
+
+async def test_verify_skips_donation_credited_to_other_payment(mocker):
+    """Донат уже зачтён другому платежу — второй раз не зачитываем."""
+    _mock_client(mocker, [_donation()], credited={"77": 99})
+    db = AsyncMock()
+
+    result = await DonationRepository.verify(db, _payment())
+
+    assert result.status == "pending"
+    assert result.external_id is None
+    db.commit.assert_not_awaited()
 
 
 async def test_verify_skips_donation_used_by_another_payment(mocker):
@@ -596,6 +745,7 @@ async def test_verify_skips_donation_used_by_another_payment(mocker):
         donation_repo_module, "DonationAlertsClient", return_value=client
     )
     _mock_tokens(mocker)
+    _mock_credits(mocker)
     mocker.patch.object(
         DonationRepository,
         "get_by_external_id",

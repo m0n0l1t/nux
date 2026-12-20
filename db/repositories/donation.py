@@ -2,7 +2,7 @@ import asyncio
 import secrets
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import (
@@ -16,7 +16,7 @@ from core.config import (
     get_donation_plan,
 )
 from core.logger import logger
-from db.models import DonationAlertToken, DonationPayment
+from db.models import DonationAlertToken, DonationPayment, DonationPaymentDonation
 from db.repositories.donation_token import DonationTokenRepository
 from db.repositories.nux_service import ServiceRepository
 from services.donation_alerts.client import (
@@ -222,6 +222,23 @@ class DonationRepository:
         return f"#{donation.id} {amount} {donation.currency or '?'} «{message}»"
 
     @staticmethod
+    def _days_for(payment: DonationPayment, donation) -> int:
+        """Сколько дней начислить за донат — пропорционально сумме тарифа.
+
+        Донат в размере тарифа даёт `payment.days` дней, донат на 250 при
+        тарифе 100 за 30 дней — 75. Меньше тарифа быть не может: такой донат
+        не проходит сверку `_match_problem`.
+        """
+        expected = float(payment.amount)
+        if expected <= 0:
+            return payment.days
+        try:
+            amount = float(donation.amount)
+        except (TypeError, ValueError):
+            return payment.days
+        return max(payment.days, round(payment.days * amount / expected))
+
+    @staticmethod
     def _log_miss(
         payment: DonationPayment, donations: list, code_seen: list[str]
     ) -> None:
@@ -253,42 +270,132 @@ class DonationRepository:
         )
 
     @staticmethod
-    async def verify(db: AsyncSession, payment: DonationPayment) -> DonationPayment:
-        """Проверяет донат в DonationAlerts и начисляет дни подписки.
+    def credited_days(payment: DonationPayment) -> int:
+        """Сколько дней начислено по факту.
 
-        Ищет среди последних донатов тот, в сообщении которого есть код
-        платежа, а сумма не меньше ожидаемой. Подтверждает платёж и добавляет
-        дни услуге одной транзакцией. Один донат зачисляется один раз: его id
-        сохраняется в `external_id`.
+        У платежей, подтверждённых до появления `credited_days`, в базе NULL —
+        для них отдаём дни тарифа.
         """
-        if payment.status == "success":
-            return payment
+        return payment.credited_days or payment.days
 
+    @staticmethod
+    async def _credited(
+        db: AsyncSession, payment: DonationPayment, donation_ids: list[str]
+    ) -> dict[str, int]:
+        """Что уже зачтено: {id доната: id платежа} по кандидатам и этому платежу."""
+        if not donation_ids:
+            return {}
+        result = await db.execute(
+            select(DonationPaymentDonation).where(
+                or_(
+                    DonationPaymentDonation.payment_id == payment.id,
+                    DonationPaymentDonation.donation_id.in_(donation_ids),
+                )
+            )
+        )
+        return {row.donation_id: row.payment_id for row in result.scalars().all()}
+
+    @staticmethod
+    async def verify(db: AsyncSession, payment: DonationPayment) -> DonationPayment:
+        """Проверяет донаты в DonationAlerts и начисляет дни подписки.
+
+        Зачитывает все донаты, в сообщении которых есть код платежа, а сумма не
+        меньше ожидаемой. Донатов с одним кодом может быть несколько (пользователь
+        отправил несколько раз): дни начисляются за каждый пропорционально сумме
+        тарифа (`_days_for`). Один донат зачитывается один раз — его id попадает
+        в `donation_payment_donations`.
+        """
         donations = await _fetch_donations(db)
 
-        match = None
+        matched = []
         # Донаты, в которых код есть, но что-то не сошлось, — самое важное для лога
         code_seen: list[str] = []
         for donation in donations:
             problem = DonationRepository._match_problem(donation, payment)
             if problem is None:
-                used = await DonationRepository.get_by_external_id(db, str(donation.id))
-                if used is not None and used.id != payment.id:
-                    code_seen.append(
-                        f"{DonationRepository._describe(donation)} — уже зачтён "
-                        f"платежом {used.id}"
-                    )
-                    continue
-                match = donation
-                break
-            if problem != NO_CODE_REASON:
+                matched.append(donation)
+            elif problem != NO_CODE_REASON:
                 code_seen.append(
                     f"{DonationRepository._describe(donation)} — {problem}"
                 )
 
-        if match is None:
+        if not matched:
             DonationRepository._log_miss(payment, donations, code_seen)
             return payment
+
+        credited = await DonationRepository._credited(
+            db, payment, [str(donation.id) for donation in matched]
+        )
+
+        fresh = []
+        seen_ids: set[str] = set()
+        for donation in matched:
+            donation_id = str(donation.id)
+            if donation_id in seen_ids:
+                # API иногда отдаёт один и тот же донат дважды
+                continue
+            seen_ids.add(donation_id)
+            used_by = credited.get(donation_id)
+            if used_by == payment.id:
+                # Этот донат уже начислен этому платежу — дни не повторяем
+                continue
+            if used_by is not None:
+                code_seen.append(
+                    f"{DonationRepository._describe(donation)} — уже зачтён "
+                    f"платежом {used_by}"
+                )
+                continue
+            # Платежи, подтверждённые до появления таблицы зачётов, помнят
+            # только первый донат — он лежит в `external_id`
+            legacy = await DonationRepository.get_by_external_id(db, donation_id)
+            if legacy is not None:
+                if legacy.id != payment.id:
+                    code_seen.append(
+                        f"{DonationRepository._describe(donation)} — уже зачтён "
+                        f"платежом {legacy.id}"
+                    )
+                continue
+            fresh.append(donation)
+
+        if not fresh:
+            if payment.status == "success":
+                logger.info(
+                    "DonationAlerts: платёж %s (%s) уже оплачен, новых донатов нет",
+                    payment.id,
+                    payment.code,
+                )
+            else:
+                DonationRepository._log_miss(payment, donations, code_seen)
+            return payment
+
+        total_days = 0
+        for donation in fresh:
+            days = DonationRepository._days_for(payment, donation)
+            db.add(
+                DonationPaymentDonation(
+                    payment_id=payment.id,
+                    donation_id=str(donation.id),
+                    days=days,
+                    amount=float(donation.amount),
+                )
+            )
+            total_days += days
+            logger.info(
+                "DonationAlerts: платёж %s (%s) подтверждён донатом %s — +%s дн.",
+                payment.id,
+                payment.code,
+                DonationRepository._describe(donation),
+                days,
+            )
+
+        if payment.external_id is None:
+            # Первый донат остаётся в `external_id`: по нему ищут старые платежи
+            payment.external_id = str(fresh[0].id)
+        if payment.message is None:
+            payment.message = (fresh[0].message or "")[:255] or None
+        payment.status = "success"
+        payment.completed_at = datetime.now(UTC).replace(tzinfo=None)
+        payment.credited_days = (payment.credited_days or 0) + total_days
 
         service = None
         if payment.service_id is not None:
@@ -296,20 +403,8 @@ class DonationRepository:
                 db, payment.service_id, payment.user_id
             )
 
-        payment.external_id = str(match.id)
-        payment.message = (match.message or "")[:255] or None
-        payment.status = "success"
-        payment.completed_at = datetime.now(UTC).replace(tzinfo=None)
-
-        logger.info(
-            "DonationAlerts: платёж %s (%s) подтверждён донатом %s",
-            payment.id,
-            payment.code,
-            DonationRepository._describe(match),
-        )
-
         if service is not None:
-            ServiceRepository.extend_expiration(service, payment.days)
+            ServiceRepository.extend_expiration(service, total_days)
         else:
             # Донат пришёл, а услугу успели удалить — возвращать нечего.
             logger.warning(

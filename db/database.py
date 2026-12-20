@@ -93,6 +93,24 @@ async def ensure_expiry_notified_column():
         )
 
 
+async def _add_sqlite_column_if_missing(table: str, column: str, ddl: str) -> None:
+    """Добавляет колонку в существующую таблицу SQLite, если её там нет.
+
+    `create_all` создаёт только отсутствующие таблицы и не трогает уже
+    созданные, поэтому колонки, появившиеся позже, в локальной базе так и не
+    появляются.
+    """
+    async with engine.begin() as conn:
+        result = await conn.execute(text("PRAGMA table_info(" + table + ")"))
+        columns = {row[1] for row in result.fetchall()}
+        if not columns or column in columns:
+            # Таблицы ещё нет — её создаст `create_all` уже с колонкой
+            return
+        await conn.execute(
+            text("ALTER TABLE " + table + " ADD COLUMN " + column + " " + ddl)
+        )
+
+
 # Таблица платежей DonationAlerts. Миграции лежат в `.gitignore`, поэтому
 # на развёрнутой базе её может не быть: создаём здесь.
 DONATION_PAYMENTS_DDL = (
@@ -104,6 +122,7 @@ DONATION_PAYMENTS_DDL = (
     " amount DOUBLE PRECISION NOT NULL,"
     " currency VARCHAR(10) NOT NULL,"
     " days INTEGER NOT NULL,"
+    " credited_days INTEGER,"
     " status VARCHAR(20) NOT NULL,"
     " external_id VARCHAR(50) UNIQUE,"
     " message VARCHAR(255),"
@@ -121,7 +140,11 @@ async def ensure_donation_payments_table():
     добавляет. Вызывается после `init_db()`.
     """
     if engine.dialect.name == "sqlite":
-        # `create_all` уже создаёт таблицу с нужными колонками.
+        # `create_all` уже создаёт таблицу с нужными колонками, но в базе,
+        # созданной раньше, колонки `credited_days` может не быть.
+        await _add_sqlite_column_if_missing(
+            "donation_payments", "credited_days", "INTEGER"
+        )
         return
 
     async with engine.begin() as conn:
@@ -130,6 +153,13 @@ async def ensure_donation_payments_table():
             text(
                 "CREATE INDEX IF NOT EXISTS ix_donation_payments_user_id "
                 "ON donation_payments (user_id)"
+            )
+        )
+        # Таблица могла быть создана до появления суммы начисленных дней
+        await conn.execute(
+            text(
+                "ALTER TABLE donation_payments "
+                "ADD COLUMN IF NOT EXISTS credited_days INTEGER"
             )
         )
 
@@ -156,3 +186,35 @@ async def ensure_donation_alert_tokens_table():
 
     async with engine.begin() as conn:
         await conn.execute(text(DONATION_ALERT_TOKENS_DDL))
+
+
+# Зачёты донатов по платежу: с одним кодом их может прийти несколько, и каждый
+# донат нужно зачесть ровно один раз.
+DONATION_PAYMENT_DONATIONS_DDL = (
+    "CREATE TABLE IF NOT EXISTS donation_payment_donations ("
+    " id SERIAL PRIMARY KEY,"
+    " payment_id INTEGER NOT NULL"
+    "  REFERENCES donation_payments(id) ON DELETE CASCADE,"
+    " donation_id VARCHAR(50) NOT NULL UNIQUE,"
+    " days INTEGER NOT NULL,"
+    " amount DOUBLE PRECISION,"
+    " created_at TIMESTAMP NOT NULL"
+    ")"
+)
+
+
+async def ensure_donation_payment_donations_table():
+    """Создаёт `donation_payment_donations`, если её ещё нет."""
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицу с нужными колонками.
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(text(DONATION_PAYMENT_DONATIONS_DDL))
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS "
+                "ix_donation_payment_donations_payment_id "
+                "ON donation_payment_donations (payment_id)"
+            )
+        )

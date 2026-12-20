@@ -275,6 +275,11 @@ async def test_verify_credits_payment_and_service(db_session, mocker):
     mocker.patch.object(
         DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
     )
+    # Зачёты донатов живут в отдельной таблице — здесь обходимся без БД
+    mocker.patch.object(
+        DonationRepository, "_credited", AsyncMock(return_value={})
+    )
+    db_session.add = MagicMock()
     service = SimpleNamespace(id=3, name="Услуга")
     mocker.patch(
         "db.repositories.donation.ServiceRepository.get_by_id",

@@ -231,14 +231,14 @@ async def check_payment(callback: CallbackQuery):
         expires = service.expiration_date.strftime("%d.%m.%Y")
         text = (
             "✅ <b>Оплата получена!</b>\n\n"
-            f"Начислено дней: <b>{payment.days}</b>\n"
+            f"Начислено дней: <b>{DonationRepository.credited_days(payment)}</b>\n"
             f"Услуга «{escape(service.name)}» действует до <b>{expires}</b>."
         )
     else:
         text = (
             "✅ <b>Оплата получена!</b>\n\n"
-            f"Начислено дней: <b>{payment.days}</b>, но услуга уже удалена — "
-            "напишите администратору."
+            f"Начислено дней: <b>{DonationRepository.credited_days(payment)}</b>, "
+            "но услуга уже удалена — напишите администратору."
         )
 
     kb = InlineKeyboardBuilder()

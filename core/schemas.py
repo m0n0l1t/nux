@@ -227,7 +227,9 @@ class DonationPayStatusResponse(BaseModel):
     status: str = Field(..., description="pending — ждём донат, success — зачислен")
     amount: float
     currency: str
-    days: int = Field(..., description="Сколько дней даёт платёж")
+    days: int = Field(
+        ..., description="Сколько дней даёт платёж (по факту — сколько начислено)"
+    )
     message: str = Field(..., description="Готовый текст сообщения с кодом")
     donation_url: str = Field(..., description="Страница донатов проекта")
     service_name: str | None = Field(None, description="Услуга, которой добавятся дни")

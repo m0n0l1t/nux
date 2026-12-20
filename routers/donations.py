@@ -116,7 +116,9 @@ async def check_donation_intent(
     return DonationStatusResponse(
         id=payment.id,
         status=payment.status,
-        days=payment.days if payment.status == "success" else 0,
+        days=DonationRepository.credited_days(payment)
+        if payment.status == "success"
+        else 0,
         expiration_date=expiration,
     )
 
@@ -146,7 +148,7 @@ async def _pay_status(db: AsyncSession, payment) -> DonationPayStatusResponse:
         status=payment.status,
         amount=payment.amount,
         currency=payment.currency,
-        days=payment.days,
+        days=DonationRepository.credited_days(payment),
         message=build_donation_message(payment.code),
         donation_url=DONATION_ALERTS_DONATION_URL or "",
         service_name=service.name if service else None,
