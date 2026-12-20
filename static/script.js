@@ -89,21 +89,39 @@ function showLoginModal() {
 
 function showRegisterModal() {
     document.getElementById('registerModal').classList.add('active');
-    document.getElementById('regInviteCode').focus();
+    // Заблокированный код из ссылки не трогаем — сразу переходим к логину
+    const inviteInput = document.getElementById('regInviteCode');
+    const target = inviteInput.readOnly
+        ? document.getElementById('regUsername')
+        : inviteInput;
+    target.focus();
+}
+
+/**
+ * Поле «Код приглашения» в форме регистрации.
+ *
+ * Код, пришедший из ссылки-приглашения, показываем, но редактировать не даём:
+ * `locked=true` делает поле read-only. При обычной регистрации поле остаётся
+ * редактируемым (`locked=false`).
+ */
+function setInviteCode(code, locked) {
+    const input = document.getElementById('regInviteCode');
+    input.value = code;
+    input.readOnly = locked;
+    input.title = locked ? 'Код приглашения из ссылки — изменить нельзя' : '';
 }
 
 /**
  * Ссылка-приглашение вида /?invite=<код>: сразу открываем регистрацию
- * с уже заполненным кодом.
+ * с уже заполненным и заблокированным кодом.
  */
 function applyInviteFromUrl() {
     const inviteCode = new URLSearchParams(window.location.search).get('invite');
     if (!inviteCode) return;
-    document.getElementById('regInviteCode').value = inviteCode.trim();
-    // Уже вошли — регистрация по инвайту не нужна, только подставляем код
+    // Уже вошли — регистрация по инвайту не нужна
     if (jwtToken) return;
+    setInviteCode(inviteCode.trim(), true);
     showRegisterModal();
-    document.getElementById('regUsername').focus();
 }
 
 function showTelegramLinkModal() {
@@ -232,8 +250,8 @@ async function register() {
             window.history.replaceState({}, '', window.location.pathname);
         }
         
-        // Очистка формы
-        document.getElementById('regInviteCode').value = '';
+        // Очистка формы: снимаем блокировку кода из пригласительной ссылки
+        setInviteCode('', false);
         document.getElementById('regUsername').value = '';
         document.getElementById('regPassword').value = '';
         document.getElementById('registerError').textContent = '';
@@ -248,6 +266,8 @@ function logout() {
     jwtToken = null;
     localStorage.removeItem('jwt');
     localStorage.removeItem('username');
+    // Приглашение по ссылке уже отработало — форма регистрации начинается заново
+    setInviteCode('', false);
     showLanding();
 }
 

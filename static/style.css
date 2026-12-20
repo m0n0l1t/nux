@@ -458,6 +458,18 @@ input:focus {
     box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
 }
 
+/* Код приглашения из ссылки: виден, но не редактируется */
+input[readonly] {
+    background: #f1f5f9;
+    color: #64748b;
+    cursor: not-allowed;
+}
+
+input[readonly]:focus {
+    border-color: #e2e8f0;
+    box-shadow: none;
+}
+
 .form-footer {
     text-align: center;
     margin-top: 1.5rem;
