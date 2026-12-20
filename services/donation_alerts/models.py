@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict
 
 
@@ -18,4 +16,6 @@ class Donation(BaseModel):
     message: str | None = None
     amount: float = 0.0
     currency: str | None = None
-    created_at: datetime | None = None
+    # Формат даты в ответе API нестабилен (в доках `HH.MM.SS`, в примерах —
+    # `HH:MM:SS`), а для сверки платежа она не используется: храним как есть.
+    created_at: str | None = None

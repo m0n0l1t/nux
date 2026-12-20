@@ -215,11 +215,12 @@ DONATION_ALERTS_ACCESS_TOKEN = os.getenv("DONATION_ALERTS_ACCESS_TOKEN")
 DONATION_ALERTS_SCOPE = os.getenv(
     "DONATION_ALERTS_SCOPE", "oauth-user-show oauth-donation-index"
 )
+# Официальные адреса из документации: API — /api/v1, OAuth-токен — /oauth/token.
 DONATION_ALERTS_API_URL = os.getenv(
-    "DONATION_ALERTS_API_URL", "https://www.donation.alerts/api/v1"
+    "DONATION_ALERTS_API_URL", "https://www.donationalerts.com/api/v1"
 )
 DONATION_ALERTS_OAUTH_URL = os.getenv(
-    "DONATION_ALERTS_OAUTH_URL", "https://www.donation.alerts/oauth"
+    "DONATION_ALERTS_OAUTH_URL", "https://www.donationalerts.com/oauth"
 )
 # Страница донатов проекта — ссылка, которую отдаём пользователю.
 DONATION_ALERTS_DONATION_URL = os.getenv("DONATION_ALERTS_DONATION_URL")

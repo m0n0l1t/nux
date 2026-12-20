@@ -23,13 +23,20 @@ from services.donation_alerts.client import (
     DonationAlertsClient,
 )
 
-# Сколько последних донатов смотреть при проверке
+# Сколько последних донатов смотреть при проверке. API отдаёт их
+# страницами по 30 — для свежего платежа хватает первой.
 DONATIONS_LIMIT = 100
 
 CODE_PREFIX = "NUX"
 
 # Допуск на округление суммы доната
 AMOUNT_TOLERANCE = 0.01
+
+# Сколько донатов печатать в логе, когда платёж не подтвердился
+LOG_DONATIONS = 5
+
+# Причина отказа в сверке: код не найден в сообщении доната
+NO_CODE_REASON = "в сообщении нет кода"
 
 
 def generate_code() -> str:
@@ -140,22 +147,76 @@ class DonationRepository:
         return list(result.scalars().all())
 
     @staticmethod
-    def _matches(donation, payment: DonationPayment) -> bool:
-        """Совпадает ли донат с платежом: код в сообщении и достаточная сумма."""
+    def _match_problem(donation, payment: DonationPayment) -> str | None:
+        """Почему донат не подходит платежу (`None` — подходит).
+
+        Причина нужна для лога: по ней видно, опечатался ли донор в коде,
+        недоплатил или перевёл деньги в другой валюте.
+        """
         code = (payment.code or "").upper()
         message = (donation.message or "").upper()
         if not code or code not in message:
-            return False
+            return NO_CODE_REASON
 
         currency = (donation.currency or "").upper()
         if currency and currency != (payment.currency or "").upper():
-            return False
+            return f"валюта {currency} вместо {payment.currency}"
 
         try:
             amount = float(donation.amount)
         except (TypeError, ValueError):
-            return False
-        return amount + AMOUNT_TOLERANCE >= float(payment.amount)
+            return f"сумма {donation.amount!r} не читается как число"
+        if amount + AMOUNT_TOLERANCE < float(payment.amount):
+            return f"сумма {amount:g} меньше {float(payment.amount):g}"
+        return None
+
+    @staticmethod
+    def _matches(donation, payment: DonationPayment) -> bool:
+        """Совпадает ли донат с платежом: код в сообщении и достаточная сумма."""
+        return DonationRepository._match_problem(donation, payment) is None
+
+    @staticmethod
+    def _describe(donation, message_limit: int = 60) -> str:
+        """Донат одной строкой для лога: id, сумма, валюта и начало сообщения."""
+        try:
+            amount = f"{float(donation.amount):g}"
+        except (TypeError, ValueError):
+            amount = str(donation.amount)
+        message = " ".join((donation.message or "").split())
+        if len(message) > message_limit:
+            message = message[:message_limit] + "…"
+        return f"#{donation.id} {amount} {donation.currency or '?'} «{message}»"
+
+    @staticmethod
+    def _log_miss(
+        payment: DonationPayment, donations: list, code_seen: list[str]
+    ) -> None:
+        """Пишет в лог, почему платёж не подтвердился и что вообще пришло."""
+        expected = f"{float(payment.amount):g} {payment.currency or ''}".strip()
+        prefix = f"DonationAlerts: платёж {payment.id} ({payment.code}, ожидается {expected})"
+
+        if not donations:
+            logger.warning("%s не подтверждён — API вернул пустой список донатов", prefix)
+            return
+
+        if code_seen:
+            logger.warning(
+                "%s не подтверждён. Донаты с кодом не подошли: %s",
+                prefix,
+                "; ".join(code_seen[:LOG_DONATIONS]),
+            )
+            return
+
+        newest = "; ".join(
+            DonationRepository._describe(donation)
+            for donation in donations[:LOG_DONATIONS]
+        )
+        logger.warning(
+            "%s не подтверждён — среди %s донатов кода нет. Свежие донаты: %s",
+            prefix,
+            len(donations),
+            newest,
+        )
 
     @staticmethod
     async def verify(db: AsyncSession, payment: DonationPayment) -> DonationPayment:
@@ -173,16 +234,27 @@ class DonationRepository:
             donations = await client.get_donations(limit=DONATIONS_LIMIT)
 
         match = None
+        # Донаты, в которых код есть, но что-то не сошлось, — самое важное для лога
+        code_seen: list[str] = []
         for donation in donations:
-            if not DonationRepository._matches(donation, payment):
-                continue
-            used = await DonationRepository.get_by_external_id(db, str(donation.id))
-            if used is not None and used.id != payment.id:
-                continue
-            match = donation
-            break
+            problem = DonationRepository._match_problem(donation, payment)
+            if problem is None:
+                used = await DonationRepository.get_by_external_id(db, str(donation.id))
+                if used is not None and used.id != payment.id:
+                    code_seen.append(
+                        f"{DonationRepository._describe(donation)} — уже зачтён "
+                        f"платежом {used.id}"
+                    )
+                    continue
+                match = donation
+                break
+            if problem != NO_CODE_REASON:
+                code_seen.append(
+                    f"{DonationRepository._describe(donation)} — {problem}"
+                )
 
         if match is None:
+            DonationRepository._log_miss(payment, donations, code_seen)
             return payment
 
         service = None
@@ -195,6 +267,13 @@ class DonationRepository:
         payment.message = (match.message or "")[:255] or None
         payment.status = "success"
         payment.completed_at = datetime.now(UTC).replace(tzinfo=None)
+
+        logger.info(
+            "DonationAlerts: платёж %s (%s) подтверждён донатом %s",
+            payment.id,
+            payment.code,
+            DonationRepository._describe(match),
+        )
 
         if service is not None:
             ServiceRepository.extend_expiration(service, payment.days)

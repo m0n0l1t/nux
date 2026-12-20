@@ -1,5 +1,6 @@
 """Тесты оплаты через DonationAlerts. Внешний API и репозитории замоканы."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -11,6 +12,7 @@ from db.models import DonationPayment, Service
 from db.repositories import DonationRepository, ServiceRepository
 from db.repositories import donation as donation_repo_module
 from routers import donations as donations_module
+from services.donation_alerts import client as donation_client_module
 
 
 def _payment(**kwargs) -> DonationPayment:
@@ -376,6 +378,41 @@ async def test_pay_check_unavailable_when_not_configured(client, mocker):
     verify.assert_not_awaited()
 
 
+# ---- Клиент API ----
+
+
+def test_client_uses_official_hosts():
+    """Адреса API и OAuth — как в документации donationalerts.com."""
+    assert donation_client_module.DEFAULT_API_URL == (
+        "https://www.donationalerts.com/api/v1"
+    )
+    assert donation_client_module.DEFAULT_OAUTH_URL == (
+        "https://www.donationalerts.com/oauth"
+    )
+
+
+def test_donation_parses_api_item_with_any_date_format():
+    """Разбор доната из ответа API не зависит от формата `created_at`."""
+    donation = donation_client_module.Donation.model_validate(
+        {
+            "id": 30530030,
+            "name": "donation",
+            "username": "Ivan",
+            "message_type": "text",
+            "message": "Hello!",
+            "amount": 500,
+            "currency": "RUB",
+            "is_shown": 1,
+            "created_at": "2019-09-29 09.00.00",
+            "shown_at": None,
+        }
+    )
+
+    assert donation.amount == 500
+    assert donation.currency == "RUB"
+    assert donation.message == "Hello!"
+
+
 # ---- Сопоставление донатов с платежом ----
 
 
@@ -405,6 +442,84 @@ def test_donation_matches_code_and_amount(donation_kwargs):
 )
 def test_donation_does_not_match(donation_kwargs):
     assert not DonationRepository._matches(_donation(**donation_kwargs), _payment())
+
+
+# ---- Логи сверки платежа ----
+
+
+def _mock_client(mocker, donations: list) -> MagicMock:
+    """Клиент DonationAlerts, который отдаёт заданные донаты."""
+    client = MagicMock()
+    client.get_donations = AsyncMock(return_value=donations)
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    mocker.patch.object(
+        donation_repo_module, "DonationAlertsClient", return_value=client
+    )
+    return client
+
+
+async def test_verify_logs_donation_with_code_but_low_amount(mocker, caplog):
+    """Код нашёлся, но сумма меньше ожидаемой — в логе видна причина."""
+    _mock_client(mocker, [_donation(amount=50.0)])
+    caplog.set_level(logging.WARNING)
+
+    result = await DonationRepository.verify(AsyncMock(), _payment())
+
+    assert result.status == "pending"
+    assert "NUX-1A2B3C4D" in caplog.text
+    assert "сумма 50 меньше 100" in caplog.text
+
+
+async def test_verify_logs_code_found_in_another_currency(mocker, caplog):
+    """Код нашёлся, но донат в другой валюте — тоже видно в логе."""
+    _mock_client(mocker, [_donation(currency="USD")])
+    caplog.set_level(logging.WARNING)
+
+    result = await DonationRepository.verify(AsyncMock(), _payment())
+
+    assert result.status == "pending"
+    assert "валюта USD вместо RUB" in caplog.text
+
+
+async def test_verify_logs_recent_donations_without_code(mocker, caplog):
+    """Кода нет ни в одном донате — в логе остаются свежие сообщения."""
+    _mock_client(mocker, [_donation(message="опечатка NUX-1A2B3C4")])
+    caplog.set_level(logging.WARNING)
+
+    result = await DonationRepository.verify(AsyncMock(), _payment())
+
+    assert result.status == "pending"
+    assert "кода нет" in caplog.text
+    assert "«опечатка NUX-1A2B3C4»" in caplog.text
+
+
+async def test_verify_logs_empty_donation_list(mocker, caplog):
+    """Пустой ответ API — отдельная запись в логе, а не тишина."""
+    _mock_client(mocker, [])
+    caplog.set_level(logging.WARNING)
+
+    result = await DonationRepository.verify(AsyncMock(), _payment())
+
+    assert result.status == "pending"
+    assert "пустой список донатов" in caplog.text
+
+
+async def test_verify_logs_confirmed_donation(mocker, caplog):
+    """Успешное подтверждение тоже видно в логе: номер доната и сумма."""
+    _mock_client(mocker, [_donation()])
+    mocker.patch.object(
+        DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_id", AsyncMock(return_value=None)
+    )
+    caplog.set_level(logging.INFO)
+
+    result = await DonationRepository.verify(AsyncMock(), _payment())
+
+    assert result.status == "success"
+    assert "подтверждён донатом #77 100 RUB" in caplog.text
 
 
 # ---- Начисление дней ----

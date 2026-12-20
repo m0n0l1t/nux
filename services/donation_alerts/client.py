@@ -14,8 +14,8 @@ import httpx
 from core.logger import logger
 from services.donation_alerts.models import Donation
 
-DEFAULT_API_URL = "https://www.donation.alerts/api/v1"
-DEFAULT_OAUTH_URL = "https://www.donation.alerts/oauth"
+DEFAULT_API_URL = "https://www.donationalerts.com/api/v1"
+DEFAULT_OAUTH_URL = "https://www.donationalerts.com/oauth"
 DEFAULT_SCOPE = "oauth-user-show oauth-donation-index"
 
 
@@ -113,6 +113,9 @@ class DonationAlertsClient:
     async def _request_donations(
         self, token: str, limit: int, page: int
     ) -> httpx.Response:
+        # Документация описывает только `page`, по умолчанию отдаётся 30 донатов
+        # на страницу. `limit` передаём как пожелание — лишний параметр API
+        # игнорирует, а первая страница содержит последние донаты.
         return await self._client.get(
             f"{self.api_url}/alerts/donations",
             params={"limit": limit, "page": page},
