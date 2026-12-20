@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -22,6 +23,9 @@ from routers import (
     wireguard_router,
 )
 
+if TYPE_CHECKING:
+    from aiogram import Bot
+
 load_dotenv()
 
 
@@ -33,6 +37,33 @@ class NoCacheMiddleware(BaseHTTPMiddleware):
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
         return response
+
+
+async def _log_bot_identity(bot: "Bot") -> None:
+    """Пишет в лог, каким ботом приложение реально работает.
+
+    LOCAL_MODE говорит лишь о том, какой токен выбран, но не о том, кому он
+    принадлежит: в серверном окружении однажды оказался токен тестового бота,
+    и заметить это удалось только по TelegramConflictError.
+    """
+    mode = "локальный (тестовый бот)" if LOCAL_MODE else "боевой"
+    try:
+        me = await bot.get_me()
+    except Exception as exc:  # noqa: BLE001 — любая ошибка getMe не должна ронять старт
+        logger.warning("⚠️  Не удалось проверить токен через getMe: %s", exc)
+        logger.info("✅ Telegram bot started в режиме: %s", mode)
+        return
+
+    logger.info(
+        "✅ Telegram bot started: @%s (id=%s), режим: %s", me.username, me.id, mode
+    )
+    if BOT_USERNAME and me.username and me.username.lower() != BOT_USERNAME.lower():
+        logger.warning(
+            "⚠️  Токен принадлежит @%s, а BOT_USERNAME=%s: deep-link ведёт на "
+            "другого бота, проверьте env-файл",
+            me.username,
+            BOT_USERNAME,
+        )
 
 
 @asynccontextmanager
@@ -66,10 +97,8 @@ async def lifespan(app: FastAPI):
 
         tg_bot, dp = await init_bot()
         tasks.append(asyncio.create_task(dp.start_polling(tg_bot)))
-        logger.info(
-            "✅ Telegram bot started в режиме: %s",
-            "локальный (тестовый бот)" if LOCAL_MODE else "боевой",
-        )
+        # Логируем фактического бота: подмена токена в env иначе незаметна.
+        await _log_bot_identity(tg_bot)
         if LOCAL_MODE and BOT_USERNAME == "your_bot":
             logger.warning(
                 "BOT_USERNAME_LOCAL не задан — deep-link привязки Telegram "

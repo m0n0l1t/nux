@@ -1,6 +1,7 @@
 /.venv/
 /temp/
 /.idea/
+/.zed/
 *.pyd
 .env
 .env.local
