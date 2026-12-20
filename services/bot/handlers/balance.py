@@ -124,6 +124,7 @@ async def show_balance(callback: CallbackQuery):
         )
         kb = InlineKeyboardBuilder()
         kb.button(text="⭐️ Пополнить баланс", callback_data="topup")
+        kb.button(text="💳 Оплатить донатом", callback_data="donate")
         kb.button(text="📋 Мои услуги", callback_data="my_services")
         kb.button(text="🔙 Назад", callback_data="back_to_menu")
         kb.adjust(1)

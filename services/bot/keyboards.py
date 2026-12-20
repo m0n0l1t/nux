@@ -13,6 +13,7 @@ def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
 
     kb.button(text="💰 Баланс", callback_data="balance")
     kb.button(text="⭐️ Пополнить", callback_data="topup")
+    kb.button(text="💳 Донат", callback_data="donate")
     kb.button(text="🌐 NuxVLESS", callback_data="vless")
     kb.button(text="🔐 NuxGuard", callback_data="wg")
     kb.button(text="📖 Инструкции", callback_data="instructions")

@@ -11,12 +11,18 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from core.config import BOT_USERNAME, LOCAL_MODE, RUN_BOT
 from core.logger import logger
-from db.database import AsyncSessionLocal, ensure_expiry_notified_column, init_db
+from db.database import (
+    AsyncSessionLocal,
+    ensure_donation_payments_table,
+    ensure_expiry_notified_column,
+    init_db,
+)
 from db.init_servers import init_servers
 from routers import (
     admin_router,
     auth_router,
     billing_router,
+    donations_router,
     invites_router,
     remnawave_router,
     telegram_router,
@@ -77,6 +83,8 @@ async def lifespan(app: FastAPI):
 
     # Миграции лежат в .gitignore: страхуемся, что колонка для уведомлений есть
     await ensure_expiry_notified_column()
+    # Таблица платежей DonationAlerts — по той же причине
+    await ensure_donation_payments_table()
 
     tasks: list[asyncio.Task] = []
     tg_bot = None
@@ -147,6 +155,7 @@ app.include_router(remnawave_router, tags=["Remnawave"])
 app.include_router(invites_router, tags=["Invites"])
 app.include_router(admin_router, tags=["Admin"])
 app.include_router(billing_router, tags=["Billing"])
+app.include_router(donations_router, tags=["Donations"])
 
 @app.get("/health")
 async def health_check():

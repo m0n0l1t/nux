@@ -202,6 +202,94 @@ TARIFF_TYPES = {
 # Период оплаты (дней)
 SUBSCRIPTION_PERIOD_DAYS = 30
 
+# ========== ОПЛАТА ЧЕРЕЗ DONATION ALERTS ==========
+# Пользователь переводит донат на страницу проекта и указывает в сообщении
+# сгенерированный код. Приложение через API DonationAlerts проверяет, что
+# донат действительно был, и начисляет дни подписки.
+DONATION_ALERTS_CLIENT_ID = os.getenv("DONATION_ALERTS_CLIENT_ID")
+DONATION_ALERTS_CLIENT_SECRET = os.getenv("DONATION_ALERTS_CLIENT_SECRET")
+# Токены приложения в DonationAlerts (scope: oauth-user-show oauth-donation-index).
+# REFRESH_TOKEN получают один раз через OAuth и кладут в env-файл.
+DONATION_ALERTS_REFRESH_TOKEN = os.getenv("DONATION_ALERTS_REFRESH_TOKEN")
+DONATION_ALERTS_ACCESS_TOKEN = os.getenv("DONATION_ALERTS_ACCESS_TOKEN")
+DONATION_ALERTS_SCOPE = os.getenv(
+    "DONATION_ALERTS_SCOPE", "oauth-user-show oauth-donation-index"
+)
+DONATION_ALERTS_API_URL = os.getenv(
+    "DONATION_ALERTS_API_URL", "https://www.donation.alerts/api/v1"
+)
+DONATION_ALERTS_OAUTH_URL = os.getenv(
+    "DONATION_ALERTS_OAUTH_URL", "https://www.donation.alerts/oauth"
+)
+# Страница донатов проекта — ссылка, которую отдаём пользователю.
+DONATION_ALERTS_DONATION_URL = os.getenv("DONATION_ALERTS_DONATION_URL")
+DONATION_ALERTS_CURRENCY = os.getenv("DONATION_ALERTS_CURRENCY", "RUB")
+
+DONATION_ALERTS_ENABLED = _env_flag(
+    "DONATION_ALERTS_ENABLED",
+    default=bool(
+        DONATION_ALERTS_CLIENT_ID
+        and DONATION_ALERTS_CLIENT_SECRET
+        and (DONATION_ALERTS_REFRESH_TOKEN or DONATION_ALERTS_ACCESS_TOKEN)
+        and DONATION_ALERTS_DONATION_URL
+    ),
+)
+
+
+def _parse_donation_plans(raw: str) -> list[dict]:
+    """Разбирает тарифы донатов из строки вида `100:30,250:90`.
+
+    Формат: `сумма:дни` через запятую. Некорректные пары и повторы дней
+    пропускаются, чтобы одна битая настройка не ломала все тарифы.
+    """
+    plans: list[dict] = []
+    seen_days: set[int] = set()
+    for chunk in raw.split(","):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            amount_raw, days_raw = chunk.split(":", 1)
+            amount = float(amount_raw.strip())
+            days = int(days_raw.strip())
+        except ValueError:
+            continue
+        if amount <= 0 or days <= 0 or days in seen_days:
+            continue
+        seen_days.add(days)
+        plans.append(
+            {
+                "id": f"{days}d",
+                "days": days,
+                "amount": amount,
+                "currency": DONATION_ALERTS_CURRENCY,
+            }
+        )
+    return plans
+
+
+# Тарифы донатов: сколько денег (в валюте API) стоит сколько дней подписки.
+DONATION_ALERTS_PLANS = _parse_donation_plans(
+    os.getenv("DONATION_ALERTS_PLANS") or "100:30,250:90,450:180"
+)
+
+
+def get_donation_plan(plan_id: str) -> dict | None:
+    """Тариф донатов по идентификатору (`30d`, `90d`, ...)."""
+    for plan in DONATION_ALERTS_PLANS:
+        if plan["id"] == plan_id:
+            return plan
+    return None
+
+
+def build_donation_message(code: str) -> str:
+    """Текст, который пользователь указывает в сообщении к донату.
+
+    Платёж ищется по коду, поэтому сообщение может быть любым — важно лишь,
+    чтобы код в нём присутствовал.
+    """
+    return f"Оплата Nux {code}"
+
 # ========== УВЕДОМЛЕНИЯ ОБ ОКОНЧАНИИ ПОДПИСКИ ==========
 # За сколько дней до окончания предупреждать пользователя в Telegram
 EXPIRY_NOTICE_DAYS = int(os.getenv("EXPIRY_NOTICE_DAYS") or "3")
@@ -228,5 +316,10 @@ def validate_config():
     
     if not AMNESIA_API_KEY:
         warnings.append("⚠️  AMNESIA_API_KEY не установлен (WireGuard не будет работать)")
+
+    if DONATION_ALERTS_ENABLED and not DONATION_ALERTS_DONATION_URL:
+        warnings.append(
+            "⚠️  DONATION_ALERTS_DONATION_URL не задан — кнопка оплаты будет без ссылки"
+        )
     
     return {"warnings": warnings, "errors": errors}

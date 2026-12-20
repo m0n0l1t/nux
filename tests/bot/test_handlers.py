@@ -24,6 +24,7 @@ HANDLER_MODULES = [
     handlers.balance,
     handlers.cancel,
     handlers.chat_member,
+    handlers.donations,
     handlers.instructions,
     handlers.invites,
     handlers.menu,
@@ -62,6 +63,7 @@ def test_main_menu_keyboard_callbacks():
     assert {
         "balance",
         "topup",
+        "donate",
         "vless",
         "wg",
         "instructions",

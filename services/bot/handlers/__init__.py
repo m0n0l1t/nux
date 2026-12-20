@@ -3,6 +3,7 @@ from . import (
     balance,
     cancel,
     chat_member,
+    donations,
     instructions,
     invites,
     menu,
@@ -16,6 +17,7 @@ def register_all_handlers(dp):
     dp.include_router(start.router)
     dp.include_router(menu.router)
     dp.include_router(balance.router)
+    dp.include_router(donations.router)
     dp.include_router(services.router)
     dp.include_router(remnawave.router)
     dp.include_router(instructions.router)

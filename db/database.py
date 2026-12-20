@@ -91,3 +91,44 @@ async def ensure_expiry_notified_column():
                 "ADD COLUMN IF NOT EXISTS expiry_notified_at TIMESTAMP"
             )
         )
+
+
+# Таблица платежей DonationAlerts. Миграции лежат в `.gitignore`, поэтому
+# на развёрнутой базе её может не быть: создаём здесь.
+DONATION_PAYMENTS_DDL = (
+    "CREATE TABLE IF NOT EXISTS donation_payments ("
+    " id SERIAL PRIMARY KEY,"
+    " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+    " service_id INTEGER REFERENCES services(id) ON DELETE SET NULL,"
+    " code VARCHAR(32) NOT NULL UNIQUE,"
+    " amount DOUBLE PRECISION NOT NULL,"
+    " currency VARCHAR(10) NOT NULL,"
+    " days INTEGER NOT NULL,"
+    " status VARCHAR(20) NOT NULL,"
+    " external_id VARCHAR(50) UNIQUE,"
+    " message VARCHAR(255),"
+    " created_at TIMESTAMP NOT NULL,"
+    " completed_at TIMESTAMP"
+    ")"
+)
+
+
+async def ensure_donation_payments_table():
+    """Создаёт `donation_payments`, если её ещё нет.
+
+    Повторяет каскад `ensure_expiry_notified_column`: `migrations/versions/`
+    в `.gitignore`, а `create_all` новые таблицы в существующую базу не
+    добавляет. Вызывается после `init_db()`.
+    """
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицу с нужными колонками.
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(text(DONATION_PAYMENTS_DDL))
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_donation_payments_user_id "
+                "ON donation_payments (user_id)"
+            )
+        )

@@ -114,6 +114,28 @@ class ServiceRepository:
         return service
 
     @staticmethod
+    def extend_expiration(
+        service: Service, days: int, now: datetime | None = None
+    ) -> datetime:
+        """Сдвигает срок действия сервиса на `days` дней, не коммитя изменения.
+
+        Дни прибавляются к текущему сроку, если он ещё не истёк, иначе — к
+        текущему моменту: оплата не должна «сгорать» на уже истёкшей услуге.
+        Коммит оставляет вызывающий — это нужно, чтобы подтверждение платежа
+        и начисление дней шли одной транзакцией.
+        """
+        now = now or datetime.now(UTC).replace(tzinfo=None)
+        base = service.expiration_date
+        if base is None or base < now:
+            base = now
+        service.expiration_date = base + timedelta(days=days)
+        service.is_active = True
+        # Срок сдвинулся — напоминание об окончании должно прийти заново
+        service.expiry_notified_at = None
+        service.updated_at = datetime.now()
+        return service.expiration_date
+
+    @staticmethod
     async def update(db: AsyncSession, service: Service, **kwargs) -> Service:
         for key, value in kwargs.items():
             if hasattr(service, key):

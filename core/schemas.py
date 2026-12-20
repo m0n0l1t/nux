@@ -181,3 +181,53 @@ class PaymentHistoryResponse(BaseModel):
 
 class TopUpRequest(BaseModel):
     amount_stars: int = Field(..., ge=1, description="Amount in Telegram Stars")
+
+
+# ---- Donation Alerts Schemas ----
+class DonationPlanResponse(BaseModel):
+    id: str = Field(..., description="Идентификатор тарифа: 30d, 90d, ...")
+    days: int = Field(..., description="Сколько дней подписки даёт тариф")
+    amount: float = Field(..., description="Сумма доната")
+    currency: str = Field(..., description="Валюта доната")
+
+
+class DonationPlansResponse(BaseModel):
+    enabled: bool = Field(..., description="Настроена ли оплата через DonationAlerts")
+    currency: str
+    plans: list[DonationPlanResponse]
+
+
+class DonationIntentRequest(BaseModel):
+    service_id: int = Field(..., description="Услуга, к которой добавятся дни")
+    plan_id: str = Field(..., min_length=1, description="Тариф из /donations/plans")
+
+
+class DonationIntentResponse(BaseModel):
+    id: int
+    status: str
+    code: str = Field(..., description="Код, который нужно указать в сообщении к донату")
+    message: str = Field(..., description="Готовый текст сообщения с кодом")
+    donation_url: str = Field(..., description="Страница донатов проекта")
+    amount: float
+    currency: str
+    days: int
+
+
+class DonationStatusResponse(BaseModel):
+    id: int
+    status: str
+    days: int = Field(..., description="Сколько дней зачислено (0, пока не подтверждён)")
+    expiration_date: datetime | None = None
+
+
+class DonationPaymentRecord(BaseModel):
+    id: int
+    service_id: int | None
+    amount: float
+    currency: str
+    days: int
+    status: str
+    created_at: datetime
+    completed_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)

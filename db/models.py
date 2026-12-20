@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     JSON,
@@ -34,6 +34,9 @@ class User(Base):
     invites_created = relationship("Invite", foreign_keys="Invite.creator_user_id", back_populates="creator")
     invites_used = relationship("Invite", foreign_keys="Invite.used_by_user_id", back_populates="used_by")
     payments = relationship("Payment", back_populates="user", cascade="all, delete-orphan")
+    donation_payments = relationship(
+        "DonationPayment", back_populates="user", cascade="all, delete-orphan"
+    )
 
 class Invite(Base):
     __tablename__ = "invites"
@@ -60,6 +63,43 @@ class Payment(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     user = relationship("User", back_populates="payments")
+
+
+def _utc_now() -> datetime:
+    """Naive UTC — в таком виде пишем даты в БД (см. AGENTS.md)."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+class DonationPayment(Base):
+    """Оплата подписки через DonationAlerts.
+
+    Пользователь переводит `amount` в валюте `currency` на страницу донатов и
+    указывает в сообщении код `code`. Пока донат не найден в API, платёж висит
+    в статусе `pending`. После подтверждения к услуге добавляются `days` дней,
+    а id доната сохраняется в `external_id`, чтобы один донат не зачли дважды.
+    """
+    __tablename__ = "donation_payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # Услуга, к которой добавить дни. NULL, если услугу успели удалить.
+    service_id: Mapped[int | None] = mapped_column(
+        ForeignKey("services.id", ondelete="SET NULL"), nullable=True
+    )
+    # Код, который пользователь вписывает в сообщение к донату
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), default="RUB")
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    # id доната в DonationAlerts — заполняется при подтверждении
+    external_id: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
+    # Текст сообщения из доната (для разбора спорных случаев)
+    message: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    user = relationship("User", back_populates="donation_payments")
+    service = relationship("Service")
 
 class Server(Base):
     """Таблица для учёта серверов и их лимитов"""
