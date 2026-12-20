@@ -1,7 +1,12 @@
 import io
 import logging
+import os
 import sys
 from typing import cast
+
+# Файл лога: по умолчанию `bot.log` рядом с рабочим каталогом. Отдельный путь
+# нужен тестам и локальным прогонам, чтобы не засорять боевой лог.
+LOG_FILE = os.getenv("LOG_FILE", "bot.log")
 
 
 def setup_logging():
@@ -15,7 +20,7 @@ def setup_logging():
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         handlers=[
-            logging.FileHandler("bot.log", encoding='utf-8'),  # Явно указываем UTF-8
+            logging.FileHandler(LOG_FILE, encoding='utf-8'),  # Явно указываем UTF-8
             logging.StreamHandler(sys.stdout)  # Используем stdout с UTF-8
         ]
     )

@@ -9,6 +9,7 @@
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -28,6 +29,10 @@ os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("POSTGRES_DB", "test")
 # Подмена хоста в конфигах по умолчанию выключена — тесты не зависят от .env
 os.environ.setdefault("WG_CONFIG_ENDPOINT_HOST", "")
+# Свой файл лога: прогон тестов не должен засорять боевой bot.log
+os.environ.setdefault(
+    "LOG_FILE", os.path.join(tempfile.gettempdir(), "nux-tests.log")
+)
 
 from httpx import ASGITransport, AsyncClient
 
