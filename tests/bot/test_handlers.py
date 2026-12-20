@@ -251,7 +251,7 @@ async def test_create_invite_edits_message_and_has_back_button(mocker):
 
     edit.assert_awaited_once()
     answer.assert_not_awaited()
-    assert "abc-123" in edit.await_args.args[0]
+    assert "?invite=abc-123" in edit.await_args.args[0]
     markup = edit.await_args.kwargs["reply_markup"]
     assert {"create_invite", "back_to_menu"} <= _callbacks(markup)
     callback.answer.assert_awaited_once()

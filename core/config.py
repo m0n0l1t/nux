@@ -1,4 +1,5 @@
 import os
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 
@@ -126,6 +127,37 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 дней
 
 # Домен
 DOMAIN_NAME = os.getenv("DOMAIN_NAME")
+
+
+def _resolve_site_url() -> str:
+    """Публичный адрес сайта — база для пользовательских ссылок.
+
+    `DOMAIN_NAME` задаётся без схемы (её подставляет Caddy:
+    `https://{$DOMAIN_NAME}`), но значение со схемой тоже принимается. Если
+    домен не задан (локальный запуск, тесты), отдаём адрес локального сервера,
+    чтобы ссылки оставались рабочими.
+    """
+    domain = (DOMAIN_NAME or "").strip().rstrip("/")
+    if domain:
+        if not domain.startswith(("http://", "https://")):
+            domain = f"https://{domain}"
+        return domain
+    host = os.getenv("LOCAL_HOST", "127.0.0.1")
+    port = os.getenv("LOCAL_PORT", "8000")
+    return f"http://{host}:{port}"
+
+
+SITE_URL = _resolve_site_url()
+
+
+def build_invite_link(code: str) -> str:
+    """Ссылка на регистрацию с уже подставленным инвайт-кодом.
+
+    Открывая её, сайт заполняет поле «Код приглашения» и показывает форму
+    регистрации: пользователю остаётся задать логин и пароль.
+    """
+    return f"{SITE_URL}/?invite={quote(code, safe='')}"
+
 
 # Токен и username бота (username нужен для deep-link привязки Telegram)
 BOT_TOKEN = os.getenv("BOT_TOKEN")

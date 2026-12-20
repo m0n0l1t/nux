@@ -92,6 +92,20 @@ function showRegisterModal() {
     document.getElementById('regInviteCode').focus();
 }
 
+/**
+ * Ссылка-приглашение вида /?invite=<код>: сразу открываем регистрацию
+ * с уже заполненным кодом.
+ */
+function applyInviteFromUrl() {
+    const inviteCode = new URLSearchParams(window.location.search).get('invite');
+    if (!inviteCode) return;
+    document.getElementById('regInviteCode').value = inviteCode.trim();
+    // Уже вошли — регистрация по инвайту не нужна, только подставляем код
+    if (jwtToken) return;
+    showRegisterModal();
+    document.getElementById('regUsername').focus();
+}
+
 function showTelegramLinkModal() {
     document.getElementById('telegramLinkModal').classList.add('active');
     document.getElementById('telegramCodeResult').classList.add('hidden');
@@ -208,10 +222,15 @@ async function register() {
         if (result && result.message === 'Credentials linked') {
             alert('✅ Логин и пароль привязаны к вашему аккаунту. Теперь войдите.');
         } else {
-            alert('✅ Регистрация успешна! Теперь войдите.');
+            alert('✅ Регистрация успешна! Войдите, а затем привяжите Telegram кнопкой «📱 Привязать Telegram».');
         }
         closeModal('registerModal');
         showLoginModal();
+        
+        // Код из ссылки-приглашения уже применён — убираем его из адреса
+        if (window.location.search) {
+            window.history.replaceState({}, '', window.location.pathname);
+        }
         
         // Очистка формы
         document.getElementById('regInviteCode').value = '';
@@ -452,6 +471,25 @@ async function createVless() {
 
 // ========== Инвайты ==========
 
+async function copyToClipboard(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+        alert('✅ Ссылка скопирована');
+    } catch (err) {
+        // Clipboard API может быть недоступен (http, старый браузер)
+        alert('Не удалось скопировать автоматически. Ссылка:\n' + text);
+    }
+}
+
+/**
+ * Ссылка на регистрацию по инвайту: с сервера приходит готовая,
+ * локальный fallback — для старых ответов без поля registration_url.
+ */
+function inviteLink(inv) {
+    return inv.registration_url ||
+        `${window.location.origin}/?invite=${encodeURIComponent(inv.code)}`;
+}
+
 async function loadInvites() {
     try {
         const invites = await apiCall('/invites');
@@ -470,12 +508,20 @@ async function loadInvites() {
             const used = inv.used_by_user_id 
                 ? `✅ Использован (user ${inv.used_by_user_id})` 
                 : '🟢 Не использован';
+            const link = inviteLink(inv);
             
             div.innerHTML = `
-                <strong>Код:</strong> <code>${escapeHtml(inv.code)}</code><br>
                 ${used}<br>
-                Создан: ${new Date(inv.created_at).toLocaleString()}
+                Создан: ${new Date(inv.created_at).toLocaleString()}<br>
+                <strong>Ссылка для друга:</strong>
+                <a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a>
             `;
+            
+            const copyBtn = document.createElement('button');
+            copyBtn.textContent = '📋 Скопировать ссылку';
+            copyBtn.onclick = () => copyToClipboard(link);
+            div.appendChild(document.createElement('br'));
+            div.appendChild(copyBtn);
             
             container.appendChild(div);
         }
@@ -489,9 +535,10 @@ async function createInvite() {
     setLoading('createInviteBtn', true);
     
     try {
-        await apiCall('/invites', { method: 'POST' });
-        alert('✅ Инвайт создан');
+        const invite = await apiCall('/invites', { method: 'POST' });
         loadInvites();
+        const link = invite ? inviteLink(invite) : '';
+        alert(`✅ Инвайт создан!\n\nОтправьте другу ссылку — он зарегистрируется и привяжет Telegram:\n${link}`);
     } catch (err) {
         alert('Ошибка: ' + err.message);
     } finally {
@@ -577,3 +624,6 @@ if (savedToken && savedUsername) {
     showLanding();
     loadBotConfig();
 }
+
+// Приглашение по ссылке /?invite=<код> открывает форму регистрации
+applyInviteFromUrl();

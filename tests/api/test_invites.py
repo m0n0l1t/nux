@@ -29,6 +29,8 @@ async def test_create_invite(client, mocker):
     data = response.json()
     assert data["code"] == "abc-123"
     assert data["creator_user_id"] == 1
+    # Сразу отдаём готовую ссылку на регистрацию с подставленным кодом
+    assert data["registration_url"].endswith("/?invite=abc-123")
 
 
 async def test_list_invites(client, mocker):
@@ -44,3 +46,4 @@ async def test_list_invites(client, mocker):
     data = response.json()
     assert len(data) == 2
     assert {item["code"] for item in data} == {"abc-123", "def-456"}
+    assert all(item["registration_url"].endswith(f"?invite={item['code']}") for item in data)

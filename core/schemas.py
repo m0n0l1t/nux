@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from core.config import build_invite_link
 
 
 # ---- Auth Schemas ----
@@ -102,6 +104,12 @@ class InviteResponse(BaseModel):
     created_at: datetime
     used_at: datetime | None
     expires_at: datetime | None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def registration_url(self) -> str:
+        """Готовая ссылка на регистрацию с этим инвайтом."""
+        return build_invite_link(self.code)
 
 
 # ---- Admin Schemas ----
