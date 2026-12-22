@@ -16,8 +16,7 @@ def main_menu_text(user) -> str:
     """Текст главного меню. Используется и при возврате из любого раздела."""
     return (
         f"📱 <b>Главное меню</b>\n"
-        f"👤 Пользователь: <b>{user.username}</b>\n"
-        f"💰 Баланс: <b>{user.balance_stars:.1f} ⭐️</b>"
+        f"👤 Пользователь: <b>{user.username}</b>"
     )
 
 

@@ -61,8 +61,7 @@ def test_main_menu_keyboard_callbacks():
 
     assert isinstance(markup, InlineKeyboardMarkup)
     assert {
-        "balance",
-        "topup",
+        "my_services",
         "donate",
         "vless",
         "wg",
@@ -71,6 +70,8 @@ def test_main_menu_keyboard_callbacks():
         "create_invite",
         "tariffs",
     } <= _callbacks(markup)
+    assert "topup" not in _callbacks(markup)
+    assert "balance" not in _callbacks(markup)
 
 
 def test_main_menu_has_no_admin_button_for_regular_user():
@@ -111,24 +112,24 @@ def test_vless_options_keyboard():
     assert {"vless_create", "vless_list", "back_to_menu"} == _callbacks(markup)
 
 
-def test_service_actions_keyboard_uses_renew_only():
-    """Кнопка активации ведёт на продление — отдельного callback нет."""
-    markup = get_service_actions_kb(service_id=7, is_active=False)
+def test_service_actions_keyboard_offers_donation_only():
+    """Оплата и продление — только донатом, кнопки звёзд нет."""
+    markup = get_service_actions_kb(service_id=7)
 
     assert _callbacks(markup) == {
-        "renew_service_7",
+        "donate",
         "delete_service_7",
         "my_services",
     }
 
 
-def test_main_menu_text_contains_user_and_balance():
-    user = SimpleNamespace(username="nux", balance_stars=4.0)
+def test_main_menu_text_contains_user():
+    user = SimpleNamespace(username="nux")
 
     text = main_menu_text(user)
 
     assert "nux" in text
-    assert "4.0" in text
+    assert "⭐" not in text
 
 
 # ---- Меню зациклены: списки редактируют сообщение, а не шлют новые ----

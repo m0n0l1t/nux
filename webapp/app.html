@@ -10,7 +10,6 @@
             <span>Добро пож</span>аловать, <span id="userName"></span></span>
             <div class="header-buttons">
                 <button class="btn-small" onclick="openInstructions()">📖 Инструкции</button>
-                <span class="balance-display" id="balanceDisplay">💰 0 ⭐️</span>
                 <button id="telegramLinkBtn" class="btn-small" onclick="showTelegramLink()">📱 Привязать Telegram</button>
                 <button id="logoutBtn">Выйти</button>
             </div>
@@ -74,7 +73,7 @@
 
             <div class="instructions-tabs">
                 <button class="tab-btn active" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
-                <button class="tab-btn" onclick="showInstructionTab('payment')">⭐️ Оплата</button>
+                <button class="tab-btn" onclick="showInstructionTab('payment')">💳 Оплата</button>
             </div>
 
             <div id="instruction-guard" class="instruction-tab active">
@@ -101,43 +100,41 @@
                     <li>Импортиру</li>йте .conf файл и подключитесь</li>
                 </ul>
                 <div class="instruction-note">
-                    <strong>Стои</strong>мость:</strong>
+                    <strong>Оплата:</strong>
                     <ul>
-                        <li></li>💰 3 ⭐️/мес за услугу</li>
-                        <li>✅ Безлимитный трафик</li></li>
-                        <li>✅ Автопрод</li>ление при наличии баланса</li>
+                        <li>💳 Донатом — дни добавляются к услуге</li>
+                        <li>✅ Безлимитный трафик</li>
                     </ul>
                 </div>
             </div>
 
             <div id="instruction-payment" class="instruction-tab">
-                <h3></h3>⭐️ Оплата и баланс</h3>
-                <h4>Как</h4> пополнить:</h4>
+                <h3>💳 Оплата</h3>
+                <h4>Как оплатить:</h4>
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
-                        <div class="step-text">Перейдите в раздел "Пополнить"</div>
+                        <div class="step-text">В боте откройте «💳 Донат» и выберите тариф</div>
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
-                        <div class="step-text">Выберите пакет звёзд</div>
+                        <div class="step-text">Выберите услугу, к которой добавить дни</div>
                     </div>
                     <div class="step">
                         <div class="step-number">3</div>
-                        <div class="step-text">Оплатите через Telegram</div>
+                        <div class="step-text">Отправьте донат с кодом из бота в сообщении</div>
+                    </div>
+                    <div class="step">
+                        <div class="step-number">4</div>
+                        <div class="step-text">Нажмите «✅ Проверить оплату» — дни добавятся сами</div>
                     </div>
                 </div>
-                <h4>Автопродление:</h4</h4>>
-                <ul class="instruction-list">
-                    <li>Проверка кажд</li>ые 6 часов</li>
-                    <li>Ба</li>ланс ≥ 3 ⭐️ — услуга продлевается</li>
-                    <li>Балан</li>с = 0 ⭐️ — услуга деактивируется</li>
-                </ul>
                 <div class="instruction-note">
-                    <strong>Тариф</strong>ы:</strong>
+                    <strong>Важно:</strong>
                     <ul>
-                        <li>🔐</li> NuxGuard: 3 ⭐️/мес</li>
-                        <li></li>🌐 NuxVLESS: подписка через бота</li>
+                        <li>Без кода в сообщении платёж не найдётся</li>
+                        <li>Дни добавляются к сроку выбранной услуги</li>
+                        <li>Тарифы и суммы — в разделе «💳 Донат» в боте</li>
                     </ul>
                 </div>
             </div>

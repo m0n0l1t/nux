@@ -209,7 +209,6 @@ function renderStats(stats) {
             `активных: ${stats.users_active}, с Telegram: ${stats.users_with_telegram}`,
         ),
         statCard('Новые за 7 дней', String(stats.users_new_week)),
-        statCard('Баланс пользователей', `${Number(stats.balance_total).toFixed(1)} ⭐️`),
         statCard(
             'Услуги всего',
             String(stats.services_total),
@@ -229,11 +228,6 @@ function renderStats(stats) {
         ),
         statCard('NuxGuard', String(stats.services_wireguard), 'активных'),
         statCard('NuxVLESS', String(stats.services_remnawave), 'активных'),
-        statCard(
-            'Пополнения звёздами',
-            `${Number(stats.stars_total).toFixed(1)} ⭐️`,
-            `платежей: ${stats.stars_payments}`,
-        ),
     ];
 
     for (const donation of stats.donations) {
@@ -327,14 +321,13 @@ function renderUsers(users) {
         user.username || '—',
         user.telegram_id ? String(user.telegram_id) : '—',
         `${user.services_active} / ${user.services_total}`,
-        `${Number(user.balance_stars || 0).toFixed(1)} ⭐️`,
         user.invite_code_used || '—',
         formatDate(user.created_at),
     ]);
 
     $('usersWrap').replaceChildren(
         makeTable(
-            ['ID', 'Логин', 'Telegram', 'Услуги (активн./всего)', 'Баланс', 'Инвайт', 'Создан'],
+            ['ID', 'Логин', 'Telegram', 'Услуги (активн./всего)', 'Инвайт', 'Создан'],
             rows,
             'Ничего не найдено',
         ),

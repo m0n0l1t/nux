@@ -19,7 +19,6 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from core.config import (
     EXPIRY_NOTICE_DAYS,
     EXPIRY_NOTICE_INTERVAL_MINUTES,
-    SUBSCRIPTION_PERIOD_DAYS,
 )
 from core.utils import days_left
 from db.database import AsyncSessionLocal
@@ -48,13 +47,10 @@ def expiry_notice_text(service) -> str:
     )
 
 
-def expiry_notice_kb(service_id: int) -> InlineKeyboardMarkup:
-    """Кнопки под уведомлением: продление и список сервисов."""
+def expiry_notice_kb() -> InlineKeyboardMarkup:
+    """Кнопки под уведомлением: оплата донатом и список сервисов."""
     kb = InlineKeyboardBuilder()
-    kb.button(
-        text=f"⏳ Продлить на {SUBSCRIPTION_PERIOD_DAYS} дней",
-        callback_data=f"renew_service_{service_id}",
-    )
+    kb.button(text="💳 Оплатить донатом", callback_data="donate")
     kb.button(text="📋 Мои сервисы", callback_data="my_services")
     kb.adjust(1)
     return kb.as_markup()
@@ -73,7 +69,7 @@ async def notify_expiring_services(bot: Bot) -> int:
                 await bot.send_message(
                     telegram_id,
                     expiry_notice_text(service),
-                    reply_markup=expiry_notice_kb(service.id),
+                    reply_markup=expiry_notice_kb(),
                     parse_mode="HTML",
                 )
             except TelegramForbiddenError as e:

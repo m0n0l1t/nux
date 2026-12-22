@@ -82,15 +82,15 @@ def test_notice_text_escapes_service_name():
     assert "&lt;b&gt;взлом" in text
 
 
-def test_notice_keyboard_has_renew_and_services():
-    markup = notifications.expiry_notice_kb(7)
+def test_notice_keyboard_offers_donation_and_services():
+    markup = notifications.expiry_notice_kb()
 
     callbacks = {
         button.callback_data
         for row in markup.inline_keyboard
         for button in row
     }
-    assert callbacks == {"renew_service_7", "my_services"}
+    assert callbacks == {"donate", "my_services"}
 
 
 # ---- Отправка уведомлений ----

@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from html import escape
 
-from aiogram import Bot, Router
+from aiogram import Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
@@ -71,7 +71,6 @@ def get_admin_menu_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="🗂 Конфиги", callback_data="admin_configs")
     kb.button(text="🧹 Лишние", callback_data="admin_orphans")
-    kb.button(text="💰 Баланс бота", callback_data="balance_bot")
     kb.adjust(2)
     kb.row(InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu"))
     return kb.as_markup()
@@ -486,28 +485,6 @@ async def show_admin_panel(callback: CallbackQuery, state: FSMContext):
         "🛠 <b>Админка</b>\n\nВыберите раздел:",
         get_admin_menu_kb(),
     )
-    await callback.answer()
-
-
-@router.callback_query(lambda c: c.data == "balance_bot")
-async def show_balance_bot(callback: CallbackQuery, bot: Bot):
-    if not await _ensure_admin(callback):
-        return
-    if not isinstance(callback.message, Message):
-        await callback.answer()
-        return
-    try:
-        star_amount = await bot.get_my_star_balance()
-        text = f"⭐️ <b>Баланс бота</b>\n\nТекущий баланс: <b>{star_amount.amount}</b> ⭐️"
-    except Exception as e:  # noqa: BLE001 - ошибка Telegram API не должна ломать меню
-        logger.error(f"Не удалось получить баланс бота: {e}")
-        await callback.answer("❌ Не удалось получить баланс бота", show_alert=True)
-        return
-
-    kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="🔙 В админку", callback_data="admin_panel"))
-    kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
-    await show_screen(callback, text, kb.as_markup())
     await callback.answer()
 
 

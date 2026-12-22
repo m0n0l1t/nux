@@ -133,20 +133,6 @@
         }
     }
 
-    // ========== Баланс ==========
-
-    async function loadBalance() {
-        try {
-            const balanceData = await apiCall('/billing/balance');
-            const balanceEl = document.getElementById('balanceDisplay');
-            if (balanceEl) {
-                balanceEl.textContent = `💰 ${balanceData.balance_stars.toFixed(1)} ⭐️`;
-            }
-        } catch (err) {
-            // Баланс не критичен — остальной кабинет продолжает работать
-        }
-    }
-
     // ========== NuxGuard ==========
 
     async function loadWireGuard() {
@@ -464,7 +450,6 @@
     // ========== Старт ==========
 
     loadBotConfig();
-    loadBalance().catch(() => {});
     loadWireGuard().catch(() => {});
     loadVless().catch(() => {});
     loadInvites().catch(() => {});

@@ -41,7 +41,6 @@ def registered_screen(
         greeting = f"👋 <b>С возвращением, {user.username}!</b>\n\n"
     text = (
         f"{greeting}"
-        f"💰 Баланс: <b>{user.balance_stars:.1f} ⭐️</b>\n"
         f"📅 Аккаунт создан: {user.created_at.strftime('%d.%m.%Y')}\n\n"
         f"Используйте меню ниже 👇"
     )
@@ -116,7 +115,6 @@ async def _resolve_invite(db, from_user, invite_code: str) -> tuple[str, InlineK
 
             already_text = (
                 f"✅ <b>Вы уже зарегистрированы как {existing_user.username}!</b>\n\n"
-                f"💰 Баланс: <b>{existing_user.balance_stars:.1f} ⭐️</b>\n\n"
                 f"Используйте меню ниже 👇"
             )
             return already_text, get_main_menu_kb(from_user.id), True
@@ -125,8 +123,7 @@ async def _resolve_invite(db, from_user, invite_code: str) -> tuple[str, InlineK
         if existing:
             already_text = (
                 f"✅ <b>Вы уже зарегистрированы!</b>\n\n"
-                f"👤 Пользователь: <b>{existing.username}</b>\n"
-                f"💰 Баланс: <b>{existing.balance_stars:.1f} ⭐️</b>\n\n"
+                f"👤 Пользователь: <b>{existing.username}</b>\n\n"
                 f"Теперь используйте меню 👇"
             )
             return already_text, get_main_menu_kb(from_user.id), True
@@ -138,11 +135,10 @@ async def _resolve_invite(db, from_user, invite_code: str) -> tuple[str, InlineK
         invite.used_at = datetime.now()
         await db.commit()
         success_text = (
-            f"🎉 <b>Регистрация успешна!</b>\n\n"
-            f"💰 Баланс: <b>{user.balance_stars:.1f} ⭐️</b>\n\n"
-            f"💡 Чтобы входить на сайт без Telegram, зарегистрируйтесь на сайте\n"
-            f"с этим же инвайт-кодом и задайте логин и пароль.\n\n"
-            f"Используйте меню 👇"
+            "🎉 <b>Регистрация успешна!</b>\n\n"
+            "💡 Чтобы входить на сайт без Telegram, зарегистрируйтесь на сайте\n"
+            "с этим же инвайт-кодом и задайте логин и пароль.\n\n"
+            "Используйте меню 👇"
         )
         return success_text, get_main_menu_kb(from_user.id), True
     # Ошибка обработки не должна ронять обработчик

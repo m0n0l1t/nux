@@ -16,7 +16,7 @@ async def show_instructions(callback: CallbackQuery):
     kb = InlineKeyboardBuilder()
     kb.button(text="🌐 NuxVLESS", callback_data="help_vless")
     kb.button(text="🔐 NuxGuard", callback_data="help_guard")
-    kb.button(text="⭐️ Оплата", callback_data="help_payment")
+    kb.button(text="💳 Оплата", callback_data="help_payment")
     kb.button(text="🔙 Назад", callback_data="back_to_menu")
     kb.adjust(2)
     await show_screen(
@@ -65,10 +65,9 @@ async def help_guard(callback: CallbackQuery):
         "• Windows/macOS/Linux: WireGuard клиент\n"
         "• Android/iOS: AmneziaWG или WireGuard приложение\n"
         "• Импортируйте .conf файл и подключитесь\n\n"
-        "<b>Стоимость:</b>\n"
-        "💰 3 ⭐️/мес за услугу\n"
-        "✅ Безлимитный трафик\n"
-        "✅ Автопродление при наличии баланса"
+        "<b>Оплата:</b>\n"
+        "💳 Донатом — дни добавляются к услуге\n"
+        "✅ Безлимитный трафик"
     )
     await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()
@@ -80,18 +79,16 @@ async def help_payment(callback: CallbackQuery):
         await callback.answer()
         return
     text = (
-        "⭐️ <b>Оплата и баланс</b>\n\n"
-        "<b>Как пополнить:</b>\n"
-        "1️⃣ /menu → '⭐️ Пополнить'\n"
-        "2️⃣ Выберите пакет звёзд\n"
-        "3️⃣ Оплатите через Telegram\n\n"
-        "<b>Автопродление:</b>\n"
-        "• Проверка каждые 6 часов\n"
-        "• Баланс ≥ 3 ⭐️ — услуга продлевается\n"
-        "• Баланс = 0 ⭐️ — услуга деактивируется\n\n"
-        "<b>Тарифы:</b>\n"
-        "🔐 NuxGuard: 3 ⭐️/мес\n"
-        "🌐 NuxVLESS: по запросу у администратора"
+        "💳 <b>Оплата донатом</b>\n\n"
+        "<b>Как оплатить:</b>\n"
+        "1️⃣ /menu → '💳 Донат'\n"
+        "2️⃣ Выберите тариф и услугу\n"
+        "3️⃣ Отправьте донат и укажите код в сообщении\n"
+        "4️⃣ Нажмите '✅ Проверить оплату'\n\n"
+        "<b>Важно:</b>\n"
+        "• Без кода в сообщении платёж не найдётся\n"
+        "• Дни добавляются к сроку выбранной услуги\n"
+        "• Донат засчитывается, если сумма не меньше тарифа"
     )
     await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()

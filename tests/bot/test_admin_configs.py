@@ -59,10 +59,10 @@ def _service(service_id: int, **kwargs) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-def test_admin_menu_keyboard_has_configs_and_balance():
+def test_admin_menu_keyboard_has_configs_and_orphans():
     markup = get_admin_menu_kb()
 
-    assert {"admin_configs", "admin_orphans", "balance_bot", "back_to_menu"} == _callbacks(markup)
+    assert {"admin_configs", "admin_orphans", "back_to_menu"} == _callbacks(markup)
 
 
 async def test_admin_list_denied_for_regular_user(mocker):
