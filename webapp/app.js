@@ -270,6 +270,91 @@
             color: var(--text-muted);
             font-size: 0.8rem;
         }
+
+        /* Вкладки кабинета: разделы открываются по одному, а не лентой.
+           Классы взяты свои, а не `.tab-btn`: тот используется модалкой
+           инструкций, и общие правки ломали бы её внешний вид. */
+        .cabinet-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 0 0 1.75rem;
+            border-bottom: 2px solid var(--border);
+        }
+
+        .cabinet-tab {
+            /* На узком экране общее правило для button раздувает вкладки
+               в столбик — держим их строками с переносом */
+            flex: 1 1 140px;
+            width: auto;
+            margin: 0;
+            padding: 0.875rem 1rem;
+            background: transparent;
+            border: none;
+            border-bottom: 3px solid transparent;
+            border-radius: 0;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .cabinet-tab:hover {
+            color: var(--accent);
+            background: var(--surface-muted);
+            transform: none;
+        }
+
+        .cabinet-tab.active {
+            color: var(--accent);
+            border-bottom-color: var(--accent);
+            background: transparent;
+        }
+
+        /* Срок ближайшего окончания прямо в названии вкладки: видно, не
+           открывая карточки услуг */
+        .cabinet-tab-badge {
+            display: inline-block;
+            margin-left: 0.4rem;
+            padding: 0.1rem 0.5rem;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-size: 0.75rem;
+            font-weight: 700;
+            vertical-align: middle;
+        }
+
+        .cabinet-tab-badge.expired {
+            background: var(--danger-soft);
+            color: var(--danger-text);
+        }
+
+        .cabinet-panel {
+            display: none;
+        }
+
+        .cabinet-panel.active {
+            display: block;
+        }
+
+        /* Заголовок панели уже назван вкладкой — срезаем лишний отступ сверху */
+        .cabinet-panel > h2 {
+            margin-top: 0;
+        }
+
+        /* В карточке услуги кнопки идут в ряд, а на узком экране — в столбик */
+        .wg-service-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .wg-service-actions button {
+            margin-top: 0.75rem;
+        }
     `;
 
     /** Дописывает стили кабинета в `<head>` — один раз за загрузку страницы. */
@@ -280,6 +365,76 @@
         style.id = 'cabinetStyles';
         style.textContent = CABINET_STYLES;
         document.head.appendChild(style);
+    }
+
+    // ========== Вкладки кабинета ==========
+
+    const CABINET_TABS = ['guard', 'vless', 'pay', 'invites'];
+
+    /**
+     * Показывает один раздел кабинета и прячет остальные.
+     *
+     * Выбор запоминаем: пользователь возвращается в кабинет — и попадает
+     * туда же, где остановился, а не на первую вкладку.
+     */
+    function showCabinetTab(tabName) {
+        if (!CABINET_TABS.includes(tabName)) tabName = CABINET_TABS[0];
+
+        document.querySelectorAll('.cabinet-tab').forEach(tab => {
+            const active = tab.dataset.cabinetTab === tabName;
+            tab.classList.toggle('active', active);
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        document.querySelectorAll('.cabinet-panel').forEach(panel => {
+            panel.classList.toggle('active', panel.dataset.cabinetPanel === tabName);
+        });
+
+        try {
+            localStorage.setItem('cabinetTab', tabName);
+        } catch {
+            // Приватный режим: вкладка просто не запомнится
+        }
+    }
+
+    /** Восстанавливает вкладку, открытую в прошлый раз. */
+    function restoreCabinetTab() {
+        let saved = null;
+        try {
+            saved = localStorage.getItem('cabinetTab');
+        } catch {
+            // Приватный режим — открываем первую вкладку
+        }
+        showCabinetTab(saved || CABINET_TABS[0]);
+    }
+
+    /**
+     * Бейдж на вкладке услуги — сколько дней осталось до ближайшего окончания.
+     *
+     * Показываем минимум, а не сумму: услуг может быть несколько, и важно
+     * то, что истечёт раньше всех. Нет услуг — бейджа нет.
+     */
+    function updateTabBadge(tabName, services) {
+        const badge = document.querySelector(
+            `.cabinet-tab[data-cabinet-tab="${tabName}"] .cabinet-tab-badge`
+        );
+        if (!badge) return;
+
+        const days = services
+            .map(service => Number(service.days_left))
+            .filter(value => Number.isFinite(value));
+
+        if (!days.length) {
+            badge.textContent = '';
+            badge.classList.remove('expired');
+            badge.classList.add('hidden');
+            return;
+        }
+
+        const left = Math.trunc(Math.min(...days));
+        badge.textContent = left > 0 ? `${left} дн.` : 'истёк';
+        badge.classList.toggle('expired', left <= 0);
+        badge.classList.remove('hidden');
     }
 
     // ========== Привязка Telegram ==========
@@ -413,6 +568,7 @@
         try {
             const services = await apiCall('/wireguard');
             donationServices.wireguard = services;
+            updateTabBadge('guard', services);
             renderDonationServices();
             const container = document.getElementById('wgServicesList');
             container.innerHTML = '';
@@ -470,8 +626,16 @@
                     }
                 };
 
-                div.appendChild(downloadBtn);
-                div.appendChild(deleteBtn);
+                const payBtn = document.createElement('button');
+                payBtn.className = 'small';
+                payBtn.textContent = '💳 Оплатить';
+                payBtn.onclick = () => openPaymentFor(s.id);
+
+                const actions = document.createElement('div');
+                actions.className = 'wg-service-actions';
+                actions.append(payBtn, downloadBtn, deleteBtn);
+
+                div.appendChild(actions);
                 container.appendChild(div);
             }
         } catch (err) {
@@ -514,6 +678,7 @@
         try {
             const services = await apiCall('/remnawave');
             donationServices.remnawave = services;
+            updateTabBadge('vless', services);
             renderDonationServices();
             const container = document.getElementById('vlessServicesList');
             container.innerHTML = '';
@@ -547,7 +712,16 @@
                     }
                 };
 
-                div.appendChild(deleteBtn);
+                const payBtn = document.createElement('button');
+                payBtn.className = 'small';
+                payBtn.textContent = '💳 Оплатить';
+                payBtn.onclick = () => openPaymentFor(s.id);
+
+                const actions = document.createElement('div');
+                actions.className = 'wg-service-actions';
+                actions.append(payBtn, deleteBtn);
+
+                div.appendChild(actions);
                 container.appendChild(div);
             }
         } catch (err) {
@@ -668,6 +842,9 @@
     let donationServices = { wireguard: [], remnawave: [] };
     let donationPayments = [];
     let currentDonationIntent = null;
+    // Услуга, выбранная кнопкой «Оплатить» в карточке: список мог ещё не
+    // отрисоваться, тогда выбор применится в renderDonationServices.
+    let pendingDonationServiceId = null;
 
     const DONATION_STATUS_LABELS = {
         success: '✅ Зачислен',
@@ -726,8 +903,37 @@
             select.value = previous;
         }
 
+        // Кнопка «Оплатить» в карточке могла сработать раньше, чем пришли услуги
+        if (pendingDonationServiceId) {
+            if (services.some(s => String(s.id) === pendingDonationServiceId)) {
+                select.value = pendingDonationServiceId;
+            }
+            pendingDonationServiceId = null;
+        }
+
         // История могла отрисоваться раньше услуг — дополняем названия
         if (donationPayments.length) renderDonationHistory();
+    }
+
+    /**
+     * Открывает вкладку оплаты с уже выбранной услугой.
+     * Так кнопка «💳 Оплатить» в карточке ведёт сразу к тарифам.
+     */
+    function openPaymentFor(serviceId) {
+        const value = String(serviceId);
+        pendingDonationServiceId = value;
+
+        const select = document.getElementById('donationServiceSelect');
+        if (select && [...select.options].some(option => option.value === value)) {
+            select.value = value;
+            pendingDonationServiceId = null;
+        }
+
+        showCabinetTab('pay');
+
+        // Карточка могла быть внизу страницы — возвращаем к началу вкладок
+        const tabs = document.querySelector('.cabinet-tabs');
+        if (tabs) tabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     async function loadDonationPlans() {
@@ -949,6 +1155,9 @@
     // ========== Обработчики ==========
 
     document.getElementById('logoutBtn').onclick = logout;
+    document.querySelectorAll('.cabinet-tab').forEach(tab => {
+        tab.onclick = () => showCabinetTab(tab.dataset.cabinetTab);
+    });
     document.getElementById('createWgBtn').onclick = createWireguard;
     document.getElementById('createVlessBtn').onclick = createVless;
     document.getElementById('refreshInvitesBtn').onclick = loadInvites;
@@ -996,6 +1205,7 @@
     // ========== Старт ==========
 
     injectCabinetStyles();
+    restoreCabinetTab();
     loadBotConfig();
     loadNotifications().catch(() => {});
     loadWireGuard().catch(() => {});

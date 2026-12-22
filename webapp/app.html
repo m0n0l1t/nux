@@ -3,9 +3,10 @@
     пользователю (`GET /app`, см. routers/cabinet.py). В статике этого файла
     нет: иначе содержимое кабинета читалось бы из исходников лендинга.
 
-    Стили оплаты живут не здесь, а в `app.js` (`CABINET_STYLES`): страница
-    вставляет разметку через `innerHTML`, поэтому тег стилей внутрь фрагмента
-    лучше не класть — он легко обрывается и текст CSS виден на странице.
+    Стили оплаты и вкладок живут не здесь, а в `app.js` (`CABINET_STYLES`):
+    страница вставляет разметку через `innerHTML`, поэтому тег стилей внутрь
+    фрагмента лучше не класть — он легко обрывается и текст CSS виден на
+    странице.
 -->
 
 <div id="appView">
@@ -25,87 +26,103 @@
         <!-- Объявления админа: показываются, пока не нажали «Понятно» -->
         <div id="notificationsList" class="notifications-list"></div>
 
-        <h2>NuxGuard</h2>
-        <div id="wgServicesList"></div>
+        <!-- Разделы кабинета открываются по одному: услуги, оплата и инвайты
+             не сваливаются в одну длинную ленту. Выбор вкладки запоминает
+             `app.js`, а карточки услуг умеют прыгать сразу в оплату. -->
+        <nav class="cabinet-tabs" role="tablist" aria-label="Разделы кабинета">
+            <button class="cabinet-tab active" type="button" role="tab"
+                    data-cabinet-tab="guard" aria-selected="true">🔐 NuxGuard<span class="cabinet-tab-badge hidden"></span></button>
+            <button class="cabinet-tab" type="button" role="tab"
+                    data-cabinet-tab="vless" aria-selected="false">🌐 NuxVLESS<span class="cabinet-tab-badge hidden"></span></button>
+            <button class="cabinet-tab" type="button" role="tab"
+                    data-cabinet-tab="pay" aria-selected="false">💳 Оплата</button>
+            <button class="cabinet-tab" type="button" role="tab"
+                    data-cabinet-tab="invites" aria-selected="false">🎁 Инвайты</button>
+        </nav>
 
-        <h3>Создать новую услугу NuxGuard</h3>
-        <input type="text" id="wgName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
-        <button id="createWgBtn">Создать</button>
-        <div id="createResult"></div>
+        <section class="cabinet-panel active" data-cabinet-panel="guard" role="tabpanel">
+            <h2>NuxGuard</h2>
+            <div id="wgServicesList"></div>
 
-        <hr>
+            <h3>Создать новую услугу NuxGuard</h3>
+            <input type="text" id="wgName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
+            <button id="createWgBtn">Создать</button>
+            <div id="createResult"></div>
+        </section>
 
-        <h2>NuxVLESS</h2>
-        <div id="vlessServicesList"></div>
+        <section class="cabinet-panel" data-cabinet-panel="vless" role="tabpanel">
+            <h2>NuxVLESS</h2>
+            <div id="vlessServicesList"></div>
 
-        <h3>Создать новую подписку NuxVLESS</h3>
-        <input type="text" id="vlessName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
-        <button id="createVlessBtn">Создать</button>
-        <div id="createVlessResult"></div>
+            <h3>Создать новую подписку NuxVLESS</h3>
+            <input type="text" id="vlessName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
+            <button id="createVlessBtn">Создать</button>
+            <div id="createVlessResult"></div>
+        </section>
 
-        <hr>
+        <section class="cabinet-panel" data-cabinet-panel="pay" role="tabpanel">
+            <h2>💳 Оплата донатом</h2>
+            <p class="hint">
+                Выберите тариф и услугу, переведите донат и укажите код из сообщения —
+                дни добавятся к сроку услуги после проверки.
+            </p>
 
-        <h2>💳 Оплата донатом</h2>
-        <p class="hint">
-            Выберите тариф и услугу, переведите донат и укажите код из сообщения —
-            дни добавятся к сроку услуги после проверки.
-        </p>
+            <div id="donationDisabled" class="hint hidden">
+                Оплата через DonationAlerts пока не настроена.
+            </div>
 
-        <div id="donationDisabled" class="hint hidden">
-            Оплата через DonationAlerts пока не настроена.
-        </div>
-
-        <div id="donationForm" class="pay-form hidden">
-            <div class="pay-fields">
-                <div class="pay-field">
-                    <label for="donationPlanSelect">Тариф</label>
-                    <select id="donationPlanSelect"></select>
+            <div id="donationForm" class="pay-form hidden">
+                <div class="pay-fields">
+                    <div class="pay-field">
+                        <label for="donationPlanSelect">Тариф</label>
+                        <select id="donationPlanSelect"></select>
+                    </div>
+                    <div class="pay-field">
+                        <label for="donationServiceSelect">Услуга</label>
+                        <select id="donationServiceSelect"></select>
+                    </div>
                 </div>
-                <div class="pay-field">
-                    <label for="donationServiceSelect">Услуга</label>
-                    <select id="donationServiceSelect"></select>
+
+                <button id="donationIntentBtn" class="btn-primary" type="button">
+                    Получить код для оплаты
+                </button>
+                <div id="donationError" class="error hidden"></div>
+            </div>
+
+            <div id="donationIntent" class="pay-card hidden">
+                <div class="pay-head">
+                    <strong>Код для оплаты</strong>
+                    <span class="pay-tag">DonationAlerts</span>
                 </div>
+
+                <dl class="pay-summary">
+                    <div><dt>Услуга</dt><dd id="donationService"></dd></div>
+                    <div><dt>Сумма</dt><dd id="donationAmount"></dd></div>
+                    <div><dt>Добавит дней</dt><dd id="donationDays"></dd></div>
+                </dl>
+
+                <p class="hint">Скопируйте код и укажите его в сообщении к донату:</p>
+                <code id="donationCode" class="connect-code"></code>
+                <div class="header-buttons">
+                    <a id="donationPayLink" class="btn-primary" href="#" target="_blank" rel="noopener">Перейти к оплате</a>
+                    <a id="donationWatchLink" class="btn-secondary" href="#" target="_blank" rel="noopener">Страница оплаты</a>
+                    <button id="donationCopyBtn" class="small" type="button">📋 Скопировать код</button>
+                </div>
+                <button id="donationCheckBtn" class="btn-primary" type="button">✅ Проверить оплату</button>
+                <div id="donationStatus"></div>
             </div>
 
-            <button id="donationIntentBtn" class="btn-primary" type="button">
-                Получить код для оплаты
-            </button>
-            <div id="donationError" class="error hidden"></div>
-        </div>
+            <h3>История платежей</h3>
+            <div id="donationHistory"></div>
+        </section>
 
-        <div id="donationIntent" class="pay-card hidden">
-            <div class="pay-head">
-                <strong>Код для оплаты</strong>
-                <span class="pay-tag">DonationAlerts</span>
-            </div>
-
-            <dl class="pay-summary">
-                <div><dt>Услуга</dt><dd id="donationService"></dd></div>
-                <div><dt>Сумма</dt><dd id="donationAmount"></dd></div>
-                <div><dt>Добавит дней</dt><dd id="donationDays"></dd></div>
-            </dl>
-
-            <p class="hint">Скопируйте код и укажите его в сообщении к донату:</p>
-            <code id="donationCode" class="connect-code"></code>
-            <div class="header-buttons">
-                <a id="donationPayLink" class="btn-primary" href="#" target="_blank" rel="noopener">Перейти к оплате</a>
-                <a id="donationWatchLink" class="btn-secondary" href="#" target="_blank" rel="noopener">Страница оплаты</a>
-                <button id="donationCopyBtn" class="small" type="button">📋 Скопировать код</button>
-            </div>
-            <button id="donationCheckBtn" class="btn-primary" type="button">✅ Проверить оплату</button>
-            <div id="donationStatus"></div>
-        </div>
-
-        <h3>История платежей</h3>
-        <div id="donationHistory"></div>
-
-        <hr>
-
-        <h3>Мои инвайты</h3>
-        <p>Ссылка-приглашение ведёт на регистрацию с уже подставленным кодом: друг задаёт только логин и пароль, а Telegram привязывает уже в кабинете.</p>
-        <button id="refreshInvitesBtn">Обновить</button>
-        <div id="invitesList"></div>
-        <button id="createInviteBtn">Создать инвайт</button>
+        <section class="cabinet-panel" data-cabinet-panel="invites" role="tabpanel">
+            <h2>🎁 Мои инвайты</h2>
+            <p>Ссылка-приглашение ведёт на регистрацию с уже подставленным кодом: друг задаёт только логин и пароль, а Telegram привязывает уже в кабинете.</p>
+            <button id="refreshInvitesBtn">Обновить</button>
+            <div id="invitesList"></div>
+            <button id="createInviteBtn">Создать инвайт</button>
+        </section>
     </div>
 </div>
 
@@ -236,11 +253,11 @@
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
-                        <div class="step-text">В кабинете откройте «💳 Оплата донатом» и выберите тариф</div>
+                        <div class="step-text">В кабинете откройте вкладку «💳 Оплата» и выберите тариф</div>
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
-                        <div class="step-text">Выберите услугу, к которой добавить дни</div>
+                        <div class="step-text">Выберите услугу, к которой добавить дни (или нажмите «💳 Оплатить» в её карточке)</div>
                     </div>
                     <div class="step">
                         <div class="step-number">3</div>
