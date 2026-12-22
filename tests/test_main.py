@@ -24,11 +24,82 @@ async def test_root_endpoint_returns_index(client: AsyncClient):
     assert response.headers["content-type"].startswith("text/html")
 
 
-async def test_docs_available(client: AsyncClient):
-    response = await client.get("/docs")
+async def test_docs_hidden(guest_client: AsyncClient):
+    """Схема API описывает услуги и оплату — снаружи её быть не должно."""
+    response = await guest_client.get("/docs")
+
+    assert response.status_code == 404
+
+
+async def test_openapi_hidden(guest_client: AsyncClient):
+    response = await guest_client.get("/openapi.json")
+
+    assert response.status_code == 404
+
+
+async def test_guest_sees_landing_and_health(guest_client: AsyncClient):
+    assert (await guest_client.get("/")).status_code == 200
+    assert (await guest_client.get("/health")).status_code == 200
+
+
+async def test_api_masked_for_guest(guest_client: AsyncClient):
+    """Без токена разделы отвечают 404, а не 401 — иначе видно их существование."""
+    for path in (
+        "/wireguard",
+        "/remnawave",
+        "/billing/balance",
+        "/donations/plans",
+        "/invites",
+        "/telegram/connect",
+        "/config/bot",
+        "/app",
+        "/admin/stats",
+    ):
+        response = await guest_client.get(path)
+        assert response.status_code == 404, path
+        assert response.json() == {"detail": "Not Found"}, path
+
+
+async def test_landing_does_not_mention_services(guest_client: AsyncClient):
+    """Исходники лендинга не должны выдавать, что за ним скрыто."""
+    forbidden = (
+        "nuxguard",
+        "nuxvless",
+        "wireguard",
+        "remnawave",
+        "donationalerts",
+        "подписк",
+        "оплат",
+    )
+    for path in ("/", "/static/landing.js"):
+        text = (await guest_client.get(path)).text.lower()
+        for word in forbidden:
+            assert word not in text, f"{word} найден в {path}"
+
+
+async def test_private_pages_not_in_static(guest_client: AsyncClient):
+    """Кабинет, админка и страница оплаты не должны лежать в публичной статике."""
+    for path in (
+        "/static/admin.html",
+        "/static/admin.js",
+        "/static/admin.css",
+        "/static/donation_pay.html",
+        "/static/script.js",
+        "/static/app.js",
+        "/static/app.html",
+    ):
+        assert (await guest_client.get(path)).status_code == 404, path
+
+
+async def test_auth_required_for_cabinet(client: AsyncClient):
+    """Авторизованному пользователю кабинет приходит одним ответом."""
+    response = await client.get("/app")
 
     assert response.status_code == 200
-    assert "swagger" in response.text.lower()
+    data = response.json()
+    assert "NuxGuard" in data["html"]
+    assert "loadWireGuard" in data["js"]
+    assert data["username"] == "tester"
 
 
 async def test_bot_config(client: AsyncClient):

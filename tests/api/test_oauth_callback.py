@@ -64,8 +64,15 @@ async def test_callback_saves_tokens(client, oauth_router, mocker):
     assert saved.kwargs["expires_at"] is not None
 
 
-async def test_callback_without_code_offers_authorize_link(client, oauth_router):
+async def test_callback_without_code_requires_admin_key(client, oauth_router):
+    """Пустой адрес — подсказка об оплате, поэтому только для админа."""
     response = await client.get(CALLBACK)
+
+    assert response.status_code == 404
+
+
+async def test_callback_without_code_offers_authorize_link(client, oauth_router):
+    response = await client.get(f"{CALLBACK}?key=test-admin-uuid")
 
     assert response.status_code == 200
     # Вход начинается с того же адреса: без ?code= показываем кнопку
@@ -158,8 +165,7 @@ async def test_callback_requires_credentials(client, mocker):
 
 
 async def test_callback_is_hidden_from_openapi(client):
+    """Схема API в проде отключена целиком — коллбэка там тем более нет."""
     response = await client.get("/openapi.json")
 
-    assert response.status_code == 200
-    # Служебный коллбэк не должен попадать в публичное описание API
-    assert CALLBACK not in response.json()["paths"]
+    assert response.status_code == 404

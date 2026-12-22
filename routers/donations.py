@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 from typing import Annotated
 
 import httpx
@@ -28,6 +29,10 @@ from db.models import User
 from db.repositories import DonationRepository, ServiceRepository
 
 router = APIRouter(prefix="/donations", tags=["Donations"])
+
+# Страница оплаты лежит вне `/static`: иначе её читал бы любой гость,
+# даже не открывая платёж. Отдаём только по существующему коду.
+_WEBAPP_DIR = Path(__file__).resolve().parent.parent / "webapp"
 
 NOT_CONFIGURED = "Оплата через DonationAlerts не настроена"
 PAYMENT_NOT_FOUND = "Платёж не найден"
@@ -157,9 +162,19 @@ async def _pay_status(db: AsyncSession, payment) -> DonationPayStatusResponse:
 
 
 @router.get("/pay/{code}", response_class=FileResponse, include_in_schema=False)
-async def donation_pay_page(code: str):
-    """Страница статуса оплаты — статика, данные подтягивает JS."""
-    return FileResponse("static/donation_pay.html")
+async def donation_pay_page(
+    code: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Страница статуса оплаты — только для существующего кода платежа.
+
+    Проверка кода важна для скрытности: любой `/pay/<случайный>` иначе
+    открывал бы страницу с упоминанием сервиса оплаты.
+    """
+    payment = await DonationRepository.get_by_code(db, code)
+    if payment is None:
+        raise HTTPException(404, PAYMENT_NOT_FOUND)
+    return FileResponse(_WEBAPP_DIR / "donation_pay.html")
 
 
 @router.get("/pay/{code}/status", response_model=DonationPayStatusResponse)

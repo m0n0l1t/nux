@@ -237,11 +237,21 @@ async def test_admin_upsert_server_rejects_blank_ip(client):
 
 
 async def test_admin_page_serves_html(client):
-    """Страница админки — статика, без ключа в заголовке."""
-    response = await client.get("/admin")
+    """Страница админки открывается только по админскому ключу."""
+    response = await client.get("/admin?key=test-admin-uuid")
 
     assert response.status_code == 200
     assert "Админка" in response.text
+    # Стили и скрипт вшиты в страницу — отдельных публичных файлов нет
+    assert "__ADMIN_CSS__" not in response.text
+    assert "admin-container" in response.text
+    assert "nuxAdminKey" in response.text
+
+
+async def test_admin_page_hidden_without_key(client):
+    response = await client.get("/admin")
+
+    assert response.status_code == 404
 
 
 async def test_admin_stats_requires_valid_uuid(client):

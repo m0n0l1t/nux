@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 from core.config import BOT_USERNAME, LOCAL_MODE, RUN_BOT
 from core.logger import logger
@@ -25,6 +25,7 @@ from routers import (
     admin_router,
     auth_router,
     billing_router,
+    cabinet_router,
     donations_router,
     invites_router,
     oauth_router,
@@ -47,6 +48,53 @@ class NoCacheMiddleware(BaseHTTPMiddleware):
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
         return response
+
+
+# Публичные адреса: лендинг, его статика, вход/регистрация и страница оплаты
+# по коду (её открывают из бота по ссылке, без JWT).
+_PUBLIC_PATHS = {"/", "/health", "/favicon.ico"}
+_PUBLIC_PREFIXES = (
+    "/static/",
+    "/auth/register",
+    "/auth/token",
+    "/auth/link-credentials",
+    "/donations/pay/",
+    "/oauth/callback",
+)
+# В локальном режиме документация остаётся доступной — удобно для отладки.
+_DEV_PATHS = {"/docs", "/redoc", "/openapi.json"} if LOCAL_MODE else set()
+
+
+class AnonymousMaskMiddleware(BaseHTTPMiddleware):
+    """Скрывает API от анонимных запросов: без токена отвечаем 404, а не 401.
+
+    401 сам по себе выдаёт существование разделов (услуги, баланс, оплата).
+    Гость без токена видит только лендинг, статику лендинга и вход/регистрацию;
+    с просроченным токеном (заголовок есть) работают обычные 401/403.
+    """
+
+    async def dispatch(self, request, call_next):
+        if request.method == "OPTIONS" or self._is_public(request):
+            return await call_next(request)
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+    @staticmethod
+    def _is_public(request) -> bool:
+        path = request.url.path
+
+        if path in _PUBLIC_PATHS or path in _DEV_PATHS:
+            return True
+        if any(path.startswith(prefix) for prefix in _PUBLIC_PREFIXES):
+            return True
+
+        # Страница админки сама проверяет ключ из query; её запросы к /admin/*
+        # ходят с админским заголовком, а не с JWT.
+        if path in ("/admin", "/admin/"):
+            return True
+        if path.startswith("/admin") and request.headers.get("x-admin-uuid"):
+            return True
+
+        return bool(request.headers.get("authorization"))
 
 
 async def _log_bot_identity(bot: "Bot") -> None:
@@ -143,22 +191,26 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Nux Service API",
-    description="API для управления Nux сервисами",
+    title="Nux",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    # Документация описывает все разделы (услуги, оплата) — снаружи её нет.
+    # Локально оставляем: без неё неудобно проверять API вручную.
+    docs_url="/docs" if LOCAL_MODE else None,
+    redoc_url="/redoc" if LOCAL_MODE else None,
+    openapi_url="/openapi.json" if LOCAL_MODE else None,
 )
-
-# Указываем папку, где лежат наши HTML-файлы
-templates = Jinja2Templates(directory="templates")
 
 # Монтируем статические файлы (CSS, JS, изображения)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # app.add_middleware(NoCacheMiddleware)
+# Маскировка API: аноним видит только лендинг, статику и вход
+app.add_middleware(AnonymousMaskMiddleware)
 
 # Подключаем роутеры
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+app.include_router(cabinet_router, tags=["Cabinet"])
 app.include_router(telegram_router, tags=["Telegram"])
 app.include_router(wireguard_router, tags=["WireGuard"])
 app.include_router(remnawave_router, tags=["Remnawave"])

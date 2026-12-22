@@ -1,6 +1,7 @@
 from .admin import router as admin_router
 from .auth import router as auth_router
 from .billing import router as billing_router
+from .cabinet import router as cabinet_router
 from .donations import router as donations_router
 from .invites import router as invites_router
 from .oauth import router as oauth_router
@@ -12,6 +13,7 @@ __all__ = [
     "admin_router",
     "auth_router",
     "billing_router",
+    "cabinet_router",
     "donations_router",
     "invites_router",
     "oauth_router",

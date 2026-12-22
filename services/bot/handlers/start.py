@@ -56,7 +56,7 @@ def auth_screen() -> tuple[str, InlineKeyboardMarkup]:
     kb.adjust(1)
     text = (
         "👋 <b>Добро пожаловать в NuxClub!</b>\n\n"
-        "🔐 Для доступа к услугам необходим инвайт-код.\n\n"
+        "🔐 Это закрытый клуб: вход по инвайт-коду.\n\n"
         "Выберите действие:"
     )
     return text, kb.as_markup()

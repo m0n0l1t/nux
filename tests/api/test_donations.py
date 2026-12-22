@@ -266,12 +266,25 @@ async def test_history_lists_payments(client, mocker):
 # ---- Страница оплаты ----
 
 
-async def test_pay_page_returns_html(client):
+async def test_pay_page_returns_html(client, mocker):
+    mocker.patch.object(
+        DonationRepository, "get_by_code", AsyncMock(return_value=_payment())
+    )
+
     response = await client.get("/donations/pay/NUX-1A2B3C4D")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "donations/pay" in response.text
+
+
+async def test_pay_page_unknown_code_returns_404(client, mocker):
+    """Страница оплаты не должна открываться по любому адресу."""
+    mocker.patch.object(DonationRepository, "get_by_code", AsyncMock(return_value=None))
+
+    response = await client.get("/donations/pay/NUX-00000000")
+
+    assert response.status_code == 404
 
 
 async def test_pay_status_shows_payment(client, mocker):

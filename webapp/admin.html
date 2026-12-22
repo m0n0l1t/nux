@@ -5,7 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NuxClub — админка</title>
     <link rel="stylesheet" href="/static/style.css?v=5">
-    <link rel="stylesheet" href="/static/admin.css?v=1">
+    <!-- Стили админки вшиваются сервером: отдельный /static/admin.css
+         позволил бы прочитать их без админского ключа. -->
+    <style></style>
+/*__ADMIN_CSS__*/
+    </style>
 </head>
 <body>
 
@@ -69,6 +73,9 @@
     </div>
 </div>
 
-<script src="/static/admin.js?v=1"></script>
+<!-- Скрипт админки тоже вшивается сервером (см. routers/admin.py). -->
+<script>
+/*__ADMIN_JS__*/
+</script>
 </body>
 </html>

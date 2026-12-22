@@ -7,20 +7,21 @@ DonationAlerts возвращает `?code=` только на заранее у
 `DonationRepository`.
 
 Страница публичная, но токены наружу не отдаёт: код одноразовый и живёт
-минуты, а всё, что видит браузер, — факт успеха. Открытый без `?code=` адрес
-показывает ссылку авторизации, поэтому вход начинается и заканчивается на
-одной странице.
+минуты, а всё, что видит браузер, — факт успеха. Адрес без `?code=`
+открывается только с админским ключом (`?key=<ADMIN_UUID>`): иначе страница
+выдавала бы анонимному гостю ссылку авторизации DonationAlerts.
 """
 
 import html
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import (
+    ADMIN_UUID,
     DONATION_ALERTS_CLIENT_ID,
     DONATION_ALERTS_CLIENT_SECRET,
     DONATION_ALERTS_OAUTH_URL,
@@ -159,8 +160,17 @@ async def donation_alerts_callback(
     code: str | None = None,
     error: str | None = None,
     error_description: str | None = None,
+    key: str | None = None,
 ):
-    """Принимает `?code=` от DonationAlerts и сохраняет пару токенов в БД."""
+    """Принимает `?code=` от DonationAlerts и сохраняет пару токенов в БД.
+
+    Без `?code=` и `?error=` страница бесполезна для обычного гостя: она лишь
+    показывает ссылку авторизации DonationAlerts. Поэтому пустой адрес отдаётся
+    только с админским ключом (`?key=<ADMIN_UUID>`), остальным — 404.
+    """
+    if not code and not error and key != ADMIN_UUID:
+        raise HTTPException(404, "Not Found")
+
     if error:
         logger.warning(
             "DonationAlerts OAuth: доступ не выдан (%s: %s)", error, error_description

@@ -1,11 +1,14 @@
+import json
 import os
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import ADMIN_UUID
 from core.logger import logger
 from core.schemas import (
     AdminCreateUserRequest,
@@ -36,10 +39,23 @@ from db.repositories import (
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
-# В режиме разработки используем default значение ADMIN_UUID = os.getenv("ADMIN_UUID") or os.getenv("ADMIN_UUID_DEV", "admin-secret-dev")
+# Папка с непубличными страницами (не смонтирована в /static)
+_WEBAPP_DIR = Path(__file__).resolve().parent.parent / "webapp"
+
 if "ADMIN_UUID" not in os.environ and "ADMIN_UUID_DEV" not in os.environ:
     print("⚠️  WARNING: ADMIN_UUID не установлен. Используется insecure default!")
-ADMIN_UUID = os.getenv("ADMIN_UUID") or os.getenv("ADMIN_UUID_DEV", "admin-secret-dev")
+
+
+def _render_admin_page() -> str:
+    """Админка одним HTML: стили и скрипт вшиты в страницу.
+
+    Отдельные `/static/admin.css` и `/static/admin.js` читались бы без ключа,
+    а сама страница — подсказка, что за сайтом стоит сервис.
+    """
+    html = (_WEBAPP_DIR / "admin.html").read_text(encoding="utf-8")
+    css = (_WEBAPP_DIR / "admin.css").read_text(encoding="utf-8")
+    js = (_WEBAPP_DIR / "admin.js").read_text(encoding="utf-8")
+    return html.replace("/*__ADMIN_CSS__*/", css).replace("/*__ADMIN_JS__*/", js)
 
 
 def _check_admin(x_admin_uuid: str) -> None:
@@ -64,9 +80,32 @@ def _server_response(server, active_services: int = 0) -> ServerResponse:
 
 @router.get("", include_in_schema=False)
 @router.get("/", include_in_schema=False)
-async def admin_page():
-    """Админская панель — статическая страница, данные тянет через API."""
-    return FileResponse("static/admin.html")
+async def admin_page(
+    key: str | None = Query(None, description="Админский ключ (ADMIN_UUID)"),
+    x_admin_uuid: Annotated[str | None, Header(alias="X-Admin-UUID")] = None,
+):
+    """Админская панель — открывается только с админским ключом.
+
+    Ключ передаётся в query (`/admin?key=...`): обычный переход в браузере не
+    умеет слать заголовки. Без верного ключа отвечаем 404, чтобы страницу
+    нельзя было обнаружить простым перебором адресов.
+    """
+    admin_key = x_admin_uuid or key
+    if admin_key != ADMIN_UUID:
+        raise HTTPException(404, "Not Found")
+
+    html = _render_admin_page()
+    if key:
+        # Страница сама берёт ключ из sessionStorage — кладём его туда заранее,
+        # чтобы не просить ввести повторно.
+        # `<` экранируем: ключ не должен закрыть тег </script>.
+        key_js = json.dumps(key).replace("<", "\\u003c")
+        bootstrap = (
+            "<script>sessionStorage.setItem('nuxAdminKey', "
+            f"{key_js});</script>"
+        )
+        html = html.replace("<body>", f"<body>\n{bootstrap}", 1)
+    return HTMLResponse(html)
 
 
 @router.get("/stats", response_model=AdminStatsResponse)

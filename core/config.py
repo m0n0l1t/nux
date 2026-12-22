@@ -51,6 +51,10 @@ WG_CONFIG_ENDPOINT_HOST = os.getenv("WG_CONFIG_ENDPOINT_HOST")
 
 ADMIN_TG = os.getenv("ADMIN_TG")
 
+# Ключ админки сайта: заголовок X-Admin-UUID и параметр ?key= страницы админки.
+# В режиме разработки допускается insecure default — о нём предупреждает routers/admin.py.
+ADMIN_UUID = os.getenv("ADMIN_UUID") or os.getenv("ADMIN_UUID_DEV", "admin-secret-dev")
+
 
 def is_admin_telegram_id(telegram_id: int | str | None) -> bool:
     """Проверяет, является ли Telegram ID администратором (из ADMIN_TG)."""

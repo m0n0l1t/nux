@@ -317,3 +317,12 @@ class DonationPaymentRecord(BaseModel):
     completed_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# ---- Cabinet Schemas ----
+class CabinetBundleResponse(BaseModel):
+    """Кабинет одним ответом: разметка и скрипт только для авторизованных."""
+
+    html: str = Field(..., description="Фрагмент разметки кабинета")
+    js: str = Field(..., description="Скрипт кабинета (внедряется после разметки)")
+    username: str = Field("", description="Логин текущего пользователя")

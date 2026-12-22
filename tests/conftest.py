@@ -92,7 +92,12 @@ def db_session():
 
 @pytest.fixture
 async def client(fake_user, db_session):
-    """HTTP-клиент к приложению с подменёнными БД и текущим пользователем."""
+    """HTTP-клиент к приложению с подменёнными БД и текущим пользователем.
+
+    Заголовок `Authorization` обязателен: анонимные запросы к API приложение
+    маскирует под 404 (см. `AnonymousMaskMiddleware` в main.py), а тесты
+    проверяют именно обработчики, а не маску.
+    """
 
     async def _override_get_db():
         yield db_session
@@ -102,6 +107,26 @@ async def client(fake_user, db_session):
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_current_user] = _override_get_current_user
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"Authorization": "Bearer test-token"},
+    ) as ac:
+        yield ac
+
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def guest_client(db_session):
+    """Клиент без авторизации — как случайный посетитель сайта."""
+
+    async def _override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
