@@ -101,6 +101,9 @@ async def test_auth_required_for_cabinet(client: AsyncClient):
     data = response.json()
     assert "NuxGuard" in data["html"]
     assert "loadWireGuard" in data["js"]
+    # Оплата донатом работает прямо в кабинете, без перехода в бота
+    assert "Оплата донатом" in data["html"]
+    assert "loadDonationPlans" in data["js"]
     assert data["username"] == "tester"
 
 

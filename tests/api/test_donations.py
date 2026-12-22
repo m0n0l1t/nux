@@ -261,6 +261,8 @@ async def test_history_lists_payments(client, mocker):
     assert len(data) == 1
     assert data[0]["amount"] == 100.0
     assert data[0]["status"] == "pending"
+    # Кабинет показывает фактически начисленные дни, а не только дни тарифа
+    assert data[0]["credited_days"] is None
 
 
 # ---- Страница оплаты ----

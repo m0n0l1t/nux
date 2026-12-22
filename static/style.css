@@ -470,6 +470,33 @@ input[readonly]:focus {
     box-shadow: none;
 }
 
+label {
+    display: block;
+    margin-top: 0.5rem;
+    font-weight: 500;
+    color: #1e293b;
+}
+
+select {
+    display: block;
+    width: 100%;
+    padding: 0.875rem 1rem;
+    margin: 0.5rem 0 1rem;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    font-size: 1rem;
+    font-family: inherit;
+    background: white;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+select:focus {
+    outline: none;
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+}
+
 .form-footer {
     text-align: center;
     margin-top: 1.5rem;

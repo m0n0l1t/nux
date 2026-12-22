@@ -312,6 +312,9 @@ class DonationPaymentRecord(BaseModel):
     amount: float
     currency: str
     days: int
+    credited_days: int | None = Field(
+        None, description="Сколько дней начислено по факту (NULL — ещё не подтверждён)"
+    )
     status: str
     created_at: datetime
     completed_at: datetime | None

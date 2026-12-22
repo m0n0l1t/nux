@@ -35,6 +35,50 @@
 
         <hr>
 
+        <h2>💳 Оплата донатом</h2>
+        <p class="hint">
+            Выберите тариф и услугу, переведите донат и укажите код из сообщения —
+            дни добавятся к сроку услуги после проверки.
+        </p>
+
+        <div id="donationDisabled" class="hint hidden">
+            Оплата через DonationAlerts пока не настроена.
+        </div>
+
+        <div id="donationForm" class="hidden">
+            <label for="donationPlanSelect">Тариф</label>
+            <select id="donationPlanSelect"></select>
+
+            <label for="donationServiceSelect">Услуга</label>
+            <select id="donationServiceSelect"></select>
+
+            <button id="donationIntentBtn" class="btn-primary" type="button">
+                Получить код для оплаты
+            </button>
+            <div id="donationError" class="error hidden"></div>
+        </div>
+
+        <div id="donationIntent" class="service hidden">
+            <strong>Оплата через DonationAlerts</strong>
+            <p>
+                Переведите <strong id="donationAmount"></strong> и укажите код
+                в сообщении к донату:
+            </p>
+            <code id="donationCode" class="connect-code"></code>
+            <div class="header-buttons">
+                <a id="donationPayLink" class="btn-primary" href="#" target="_blank" rel="noopener">Перейти к оплате</a>
+                <a id="donationWatchLink" class="btn-secondary" href="#" target="_blank" rel="noopener">Страница оплаты</a>
+                <button id="donationCopyBtn" class="small" type="button">📋 Скопировать код</button>
+            </div>
+            <button id="donationCheckBtn" class="btn-primary" type="button">✅ Проверить оплату</button>
+            <div id="donationStatus"></div>
+        </div>
+
+        <h3>История платежей</h3>
+        <div id="donationHistory"></div>
+
+        <hr>
+
         <h3>Мои инвайты</h3>
         <p>Ссылка-приглашение ведёт на регистрацию с уже подставленным кодом: друг задаёт только логин и пароль, а Telegram привязывает уже в кабинете.</p>
         <button id="refreshInvitesBtn">Обновить</button>
@@ -114,7 +158,7 @@
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
-                        <div class="step-text">В боте откройте «💳 Донат» и выберите тариф</div>
+                        <div class="step-text">В кабинете откройте «💳 Оплата донатом» и выберите тариф</div>
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
@@ -122,7 +166,7 @@
                     </div>
                     <div class="step">
                         <div class="step-number">3</div>
-                        <div class="step-text">Отправьте донат с кодом из бота в сообщении</div>
+                        <div class="step-text">Переведите донат по ссылке и укажите код в сообщении</div>
                     </div>
                     <div class="step">
                         <div class="step-number">4</div>
@@ -134,7 +178,7 @@
                     <ul>
                         <li>Без кода в сообщении платёж не найдётся</li>
                         <li>Дни добавляются к сроку выбранной услуги</li>
-                        <li>Тарифы и суммы — в разделе «💳 Донат» в боте</li>
+                        <li>Оплатить можно и из бота — «💳 Донат»</li>
                     </ul>
                 </div>
             </div>

@@ -138,6 +138,8 @@
     async function loadWireGuard() {
         try {
             const services = await apiCall('/wireguard');
+            donationServices.wireguard = services;
+            renderDonationServices();
             const container = document.getElementById('wgServicesList');
             container.innerHTML = '';
 
@@ -239,6 +241,8 @@
     async function loadVless() {
         try {
             const services = await apiCall('/remnawave');
+            donationServices.remnawave = services;
+            renderDonationServices();
             const container = document.getElementById('vlessServicesList');
             container.innerHTML = '';
 
@@ -313,7 +317,7 @@
     async function copyToClipboard(text) {
         try {
             await navigator.clipboard.writeText(text);
-            alert('✅ Ссылка скопирована');
+            alert('✅ Скопировано');
         } catch (err) {
             // Clipboard API может быть недоступен (http, старый браузер)
             alert('Не удалось скопировать автоматически. Ссылка:\n' + text);
@@ -385,6 +389,236 @@
         }
     }
 
+    // ========== Оплата донатом ==========
+
+    // Услуги для выбора: их уже грузят загрузчики NuxGuard и NuxVLESS,
+    // поэтому отдельные запросы не нужны.
+    let donationServices = { wireguard: [], remnawave: [] };
+    let currentDonationIntent = null;
+
+    const DONATION_STATUS_LABELS = {
+        success: '✅ Зачислен',
+        pending: '⏳ Ожидает оплаты',
+    };
+
+    /** Сумма без лишних нулей: 100.0 -> «100», 99.5 -> «99.5». */
+    function formatAmount(amount) {
+        return Number(amount).toFixed(2).replace(/\.?0+$/, '');
+    }
+
+    /** Перерисовывает выбор услуги: NuxGuard и NuxVLESS вместе. */
+    function renderDonationServices() {
+        const select = document.getElementById('donationServiceSelect');
+        if (!select) return;
+
+        const previous = select.value;
+        const services = [
+            ...donationServices.wireguard.map(s => ({ ...s, icon: '🛡' })),
+            ...donationServices.remnawave.map(s => ({ ...s, icon: '🌐' })),
+        ];
+
+        if (!services.length) {
+            select.innerHTML = '<option value="">Сначала создайте услугу</option>';
+            return;
+        }
+
+        select.innerHTML = services.map(s => {
+            const left = s.days_left > 0
+                ? `осталось ${s.days_left} дн.`
+                : 'срок истёк';
+            return `<option value="${s.id}">` +
+                `${escapeHtml(`${s.icon} ${s.name} — ${left}`)}</option>`;
+        }).join('');
+
+        // Выбор не сбрасываем: пользователь мог уже настроить оплату
+        if (services.some(s => String(s.id) === previous)) {
+            select.value = previous;
+        }
+    }
+
+    async function loadDonationPlans() {
+        const form = document.getElementById('donationForm');
+        const disabled = document.getElementById('donationDisabled');
+        if (!form || !disabled) return;
+
+        try {
+            const data = await apiCall('/donations/plans');
+            const plans = data.plans || [];
+            const enabled = Boolean(data.enabled) && plans.length > 0;
+
+            form.classList.toggle('hidden', !enabled);
+            disabled.classList.toggle('hidden', enabled);
+            if (!enabled) return;
+
+            document.getElementById('donationPlanSelect').innerHTML = plans.map(plan =>
+                `<option value="${escapeHtml(plan.id)}">` +
+                `${plan.days} дней — ${formatAmount(plan.amount)} ${escapeHtml(plan.currency)}` +
+                '</option>'
+            ).join('');
+        } catch (err) {
+            form.classList.add('hidden');
+            disabled.textContent = `Не удалось загрузить тарифы: ${err.message}`;
+            disabled.classList.remove('hidden');
+        }
+    }
+
+    /** Дёргает проверку доната в API: общая для карточки и истории. */
+    function verifyDonation(paymentId) {
+        return apiCall(`/donations/intent/${paymentId}/check`, { method: 'POST' });
+    }
+
+    function renderDonationIntent(intent) {
+        currentDonationIntent = intent;
+
+        document.getElementById('donationIntent').classList.remove('hidden');
+        document.getElementById('donationCode').textContent = intent.code;
+        document.getElementById('donationAmount').textContent =
+            `${formatAmount(intent.amount)} ${intent.currency} (${intent.days} дн.)`;
+        document.getElementById('donationStatus').textContent = '';
+
+        const payLink = document.getElementById('donationPayLink');
+        if (intent.donation_url) {
+            payLink.href = intent.donation_url;
+            payLink.classList.remove('hidden');
+        } else {
+            payLink.classList.add('hidden');
+        }
+
+        // Та же страница статуса, что открывается из бота: опрашивает API сама
+        document.getElementById('donationWatchLink').href =
+            `/donations/pay/${encodeURIComponent(intent.code)}`;
+
+        document.getElementById('donationIntent')
+            .scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function startDonation() {
+        const planId = document.getElementById('donationPlanSelect').value;
+        const serviceId = Number(document.getElementById('donationServiceSelect').value);
+        const error = document.getElementById('donationError');
+
+        error.textContent = '';
+        error.classList.add('hidden');
+
+        if (!planId || !serviceId) {
+            error.textContent = 'Выберите тариф и услугу';
+            error.classList.remove('hidden');
+            return;
+        }
+
+        setLoading('donationIntentBtn', true);
+
+        try {
+            const intent = await apiCall('/donations/intent', {
+                method: 'POST',
+                body: JSON.stringify({ service_id: serviceId, plan_id: planId }),
+            });
+            renderDonationIntent(intent);
+        } catch (err) {
+            error.textContent = err.message;
+            error.classList.remove('hidden');
+        } finally {
+            setLoading('donationIntentBtn', false);
+        }
+    }
+
+    async function checkDonation() {
+        if (!currentDonationIntent) return;
+
+        const statusEl = document.getElementById('donationStatus');
+        statusEl.textContent = '';
+        setLoading('donationCheckBtn', true);
+
+        try {
+            const status = await verifyDonation(currentDonationIntent.id);
+
+            if (status.status === 'success') {
+                const expires = status.expiration_date
+                    ? `, услуга действует до ${new Date(status.expiration_date).toLocaleDateString('ru-RU')}`
+                    : '';
+                statusEl.innerHTML =
+                    `<span style="color:green">✅ Оплата получена: ` +
+                    `+${status.days} дней${escapeHtml(expires)}</span>`;
+                loadWireGuard().catch(() => {});
+                loadVless().catch(() => {});
+                loadDonationHistory().catch(() => {});
+            } else {
+                statusEl.innerHTML =
+                    '<span class="hint">Донат пока не найден. ' +
+                    'Проверьте код в сообщении к донату и попробуйте через минуту.</span>';
+            }
+        } catch (err) {
+            statusEl.innerHTML = `<span class="error">${escapeHtml(err.message)}</span>`;
+        } finally {
+            setLoading('donationCheckBtn', false);
+        }
+    }
+
+    async function loadDonationHistory() {
+        const container = document.getElementById('donationHistory');
+        if (!container) return;
+
+        try {
+            const payments = await apiCall('/donations/payments');
+            container.innerHTML = '';
+
+            if (!payments.length) {
+                container.innerHTML = '<p class="hint">Платежей пока нет.</p>';
+                return;
+            }
+
+            for (const payment of payments) {
+                const div = document.createElement('div');
+                div.className = 'service';
+
+                const status = DONATION_STATUS_LABELS[payment.status] || payment.status;
+                const days = payment.credited_days ?? payment.days;
+                const created = new Date(payment.created_at).toLocaleString('ru-RU');
+
+                div.innerHTML = `
+                    <strong>${formatAmount(payment.amount)} ${escapeHtml(payment.currency)}</strong>
+                    · ${days} дней<br>
+                    ${escapeHtml(status)} · ${escapeHtml(created)}
+                `;
+
+                // Неподтверждённый платёж можно проверить позже из истории
+                if (payment.status !== 'success') {
+                    const checkBtn = document.createElement('button');
+                    checkBtn.className = 'small';
+                    checkBtn.textContent = '✅ Проверить оплату';
+                    checkBtn.onclick = () => checkPaymentFromHistory(payment.id, checkBtn);
+                    div.appendChild(checkBtn);
+                }
+
+                container.appendChild(div);
+            }
+        } catch (err) {
+            container.innerHTML =
+                `<span class="error">Ошибка загрузки: ${escapeHtml(err.message)}</span>`;
+        }
+    }
+
+    async function checkPaymentFromHistory(paymentId, button) {
+        button.dataset.loading = 'true';
+
+        try {
+            const status = await verifyDonation(paymentId);
+
+            if (status.status === 'success') {
+                alert(`✅ Оплата получена: +${status.days} дней`);
+                loadWireGuard().catch(() => {});
+                loadVless().catch(() => {});
+            } else {
+                alert('Донат пока не найден. Проверьте код в сообщении к донату и попробуйте через минуту.');
+            }
+            loadDonationHistory();
+        } catch (err) {
+            alert('Ошибка проверки: ' + err.message);
+        } finally {
+            delete button.dataset.loading;
+        }
+    }
+
     // ========== Инструкции ==========
 
     function openInstructions() {
@@ -415,6 +649,12 @@
     document.getElementById('refreshInvitesBtn').onclick = loadInvites;
     document.getElementById('createInviteBtn').onclick = createInvite;
     document.getElementById('generateCodeBtn').onclick = generateTelegramCode;
+    document.getElementById('donationIntentBtn').onclick = startDonation;
+    document.getElementById('donationCheckBtn').onclick = checkDonation;
+    document.getElementById('donationCopyBtn').onclick = () => {
+        const code = document.getElementById('donationCode').textContent;
+        if (code) copyToClipboard(code);
+    };
 
     // Обработчики, которые вызывает разметка кабинета через `onclick`
     window.closeModal = closeModal;
@@ -453,4 +693,6 @@
     loadWireGuard().catch(() => {});
     loadVless().catch(() => {});
     loadInvites().catch(() => {});
+    loadDonationPlans().catch(() => {});
+    loadDonationHistory().catch(() => {});
 })();
