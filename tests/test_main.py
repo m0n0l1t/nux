@@ -52,6 +52,7 @@ async def test_api_masked_for_guest(guest_client: AsyncClient):
         "/billing/balance",
         "/donations/plans",
         "/invites",
+        "/notifications",
         "/telegram/connect",
         "/config/bot",
         "/app",

@@ -231,6 +231,45 @@ class AdminServicesResponse(BaseModel):
     services: list[AdminServiceItem]
 
 
+# ---- Notification Schemas ----
+class NotificationCreateRequest(BaseModel):
+    """Объявление, которое админ пишет в админке сайта."""
+
+    title: str | None = Field(
+        None, max_length=120, description="Заголовок; пусто — будет «Уведомление»"
+    )
+    message: str = Field(
+        ..., min_length=1, max_length=4000, description="Текст уведомления"
+    )
+
+
+class NotificationResponse(BaseModel):
+    """Объявление для кабинета и истории админки."""
+
+    id: int
+    title: str | None
+    message: str
+    created_at: datetime
+    telegram_total: int = Field(..., description="Сколько адресатов было в Telegram")
+    telegram_sent: int = Field(..., description="Сколько сообщений дошло")
+    telegram_failed: int = Field(..., description="Сколько не дошло")
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NotificationListResponse(BaseModel):
+    notifications: list[NotificationResponse]
+
+
+class NotificationSendResponse(BaseModel):
+    """Результат отправки: само объявление и была ли вообще рассылка."""
+
+    notification: NotificationResponse
+    telegram_configured: bool = Field(
+        ..., description="Запущен ли бот, через который ушла рассылка"
+    )
+
+
 # ---- Billing Schemas ----
 class BalanceResponse(BaseModel):
     balance_stars: float

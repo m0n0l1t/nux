@@ -226,6 +226,45 @@
         #donationHistory .pay-tag {
             margin-left: 0.5rem;
         }
+
+        /* Объявления админа в кабинете */
+        .notifications-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .notifications-list:empty {
+            display: none;
+        }
+
+        .notice-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #1a73e8;
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+        }
+
+        .notice-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .notice-text {
+            margin: 0 0 0.5rem;
+            white-space: pre-wrap;
+        }
+
+        .notice-date {
+            color: #64748b;
+            font-size: 0.8rem;
+        }
     `;
 
     /** Дописывает стили кабинета в `<head>` — один раз за загрузку страницы. */
@@ -304,6 +343,65 @@
         }
     }
 
+    // ========== Уведомления ==========
+
+    function formatNoticeDate(value) {
+        if (!value) return '';
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU');
+    }
+
+    /** Рисует непрочитанные объявления админа. */
+    function renderNotifications(notices) {
+        const container = document.getElementById('notificationsList');
+        if (!container) return;
+        container.innerHTML = '';
+
+        notices.forEach(notice => {
+            const card = document.createElement('div');
+            card.className = 'notice-card';
+
+            const head = document.createElement('div');
+            head.className = 'notice-head';
+
+            const title = document.createElement('strong');
+            title.textContent = notice.title || 'Уведомление';
+
+            const dismiss = document.createElement('button');
+            dismiss.className = 'btn-small';
+            dismiss.textContent = 'Понятно';
+            dismiss.onclick = () => markNotificationRead(notice.id, dismiss);
+
+            head.append(title, dismiss);
+
+            const text = document.createElement('p');
+            text.className = 'notice-text';
+            text.textContent = notice.message;
+
+            const date = document.createElement('div');
+            date.className = 'notice-date';
+            date.textContent = formatNoticeDate(notice.created_at);
+
+            card.append(head, text, date);
+            container.appendChild(card);
+        });
+    }
+
+    async function loadNotifications() {
+        const data = await apiCall('/notifications');
+        renderNotifications(data.notifications || []);
+    }
+
+    async function markNotificationRead(notificationId, button) {
+        if (button) button.disabled = true;
+        try {
+            await apiCall(`/notifications/${notificationId}/read`, { method: 'POST' });
+            await loadNotifications();
+        } catch (err) {
+            if (button) button.disabled = false;
+        }
+    }
+
     // ========== NuxGuard ==========
 
     async function loadWireGuard() {
@@ -325,9 +423,7 @@
 
                 div.innerHTML = `
                     <strong>${escapeHtml(s.name)}</strong><br>
-                    Осталось дней: <span class="days">${s.days_left}</span><br>
-                    Адрес: <code>${escapeHtml(s.address)}</code><br>
-                    Публичный ключ: <code>${escapeHtml(s.public_key)}</code>
+                    Осталось дней: <span class="days">${s.days_left}</span>
                 `;
 
                 const downloadBtn = document.createElement('button');
@@ -898,6 +994,7 @@
 
     injectCabinetStyles();
     loadBotConfig();
+    loadNotifications().catch(() => {});
     loadWireGuard().catch(() => {});
     loadVless().catch(() => {});
     loadInvites().catch(() => {});

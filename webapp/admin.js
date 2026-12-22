@@ -61,9 +61,12 @@ function extractErrorMessage(errorText) {
 }
 
 async function adminApi(path, options = {}) {
+    // Заголовки из `options` (например, Content-Type) должны остаться:
+    // иначе JSON-тело уйдёт без типа и FastAPI ответит 422.
+    const { headers, ...rest } = options;
     const response = await fetch(path, {
-        ...options,
-        headers: { 'X-Admin-UUID': adminKey },
+        ...rest,
+        headers: { 'X-Admin-UUID': adminKey, ...(headers || {}) },
     });
 
     if (!response.ok) {
@@ -102,7 +105,7 @@ async function signIn(key, options = {}) {
 
         usersOffset = 0;
         servicesOffset = 0;
-        await Promise.all([loadServices(), loadUsers()]);
+        await Promise.all([loadServices(), loadUsers(), loadNotices()]);
         return true;
     } catch (err) {
         sessionStorage.removeItem(ADMIN_KEY_STORAGE);
@@ -151,12 +154,12 @@ function handleApiError(err) {
     showError('dashboardError', err.message);
 }
 
-/** Перечитывает сводку и оба списка — после действий и по кнопке «Обновить». */
+/** Перечитывает сводку и все списки — после действий и по кнопке «Обновить». */
 async function refreshAll() {
     const stats = await adminApi('/admin/stats');
     renderStats(stats);
     renderServers(stats.servers);
-    await Promise.all([loadServices(), loadUsers()]);
+    await Promise.all([loadServices(), loadUsers(), loadNotices()]);
 }
 
 async function refresh() {
@@ -498,6 +501,88 @@ function nextPage() {
     loadUsers();
 }
 
+// ========== Уведомления ==========
+
+function truncate(text, limit) {
+    return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+function renderNotices(notices) {
+    const rows = notices.map(notice => [
+        formatDate(notice.created_at),
+        notice.title || '—',
+        truncate(notice.message, 80),
+        notice.telegram_total
+            ? `${notice.telegram_sent} / ${notice.telegram_total}` +
+              (notice.telegram_failed ? ` (не дошло ${notice.telegram_failed})` : '')
+            : '—',
+    ]);
+
+    $('noticesWrap').replaceChildren(
+        makeTable(
+            ['Дата', 'Заголовок', 'Текст', 'Telegram'],
+            rows,
+            'Объявлений пока не было',
+        ),
+    );
+}
+
+async function loadNotices() {
+    const data = await adminApi('/admin/notifications?limit=50');
+    renderNotices(data.notifications);
+}
+
+async function sendNotice() {
+    const result = $('noticeResult');
+    const text = $('noticeText').value.trim();
+    if (!text) {
+        result.textContent = 'Введите текст уведомления';
+        result.classList.remove('hidden');
+        return;
+    }
+
+    clearError('dashboardError');
+    result.textContent = '';
+    result.classList.add('hidden');
+    setBusy('sendNoticeBtn', true);
+
+    try {
+        const data = await adminApi('/admin/notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title: $('noticeTitle').value.trim() || null,
+                message: text,
+            }),
+        });
+
+        const notice = data.notification;
+        if (!data.telegram_configured) {
+            result.textContent = 'Бот не запущен — уведомление пока только в кабинетах';
+        } else if (!notice.telegram_total) {
+            result.textContent =
+                'Нет пользователей с привязанным Telegram — только в кабинетах';
+        } else {
+            result.textContent =
+                `Отправлено в Telegram: ${notice.telegram_sent} из ${notice.telegram_total}`;
+        }
+        result.classList.remove('hidden');
+
+        $('noticeTitle').value = '';
+        $('noticeText').value = '';
+        await loadNotices();
+    } catch (err) {
+        if (err.status === 403) {
+            handleApiError(err);
+        } else {
+            result.textContent = err.message;
+            result.classList.remove('hidden');
+        }
+    } finally {
+        setBusy('sendNoticeBtn', false);
+    }
+}
+
 // ========== Обработчики ==========
 
 $('authBtn').onclick = async () => {
@@ -523,6 +608,7 @@ $('searchServicesBtn').onclick = searchServices;
 $('serviceType').onchange = searchServices;
 $('servicesPrevBtn').onclick = servicesPrevPage;
 $('servicesNextBtn').onclick = servicesNextPage;
+$('sendNoticeBtn').onclick = sendNotice;
 
 $('userSearch').onkeydown = (event) => {
     if (event.key === 'Enter') searchUsers();

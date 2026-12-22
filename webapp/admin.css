@@ -143,3 +143,44 @@ button.btn-danger:disabled {
         white-space: normal;
     }
 }
+
+/* Форма объявления */
+.notice-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+}
+
+.notice-form input,
+.notice-form textarea {
+    width: 100%;
+    margin: 0;
+}
+
+.notice-form textarea {
+    padding: 0.875rem 1rem;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: white;
+    font-size: 1rem;
+    font-family: inherit;
+    color: #333;
+    resize: vertical;
+}
+
+.notice-form textarea:focus {
+    outline: none;
+    border-color: #1a73e8;
+}
+
+.notice-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.notice-actions .btn-primary {
+    width: auto;
+}

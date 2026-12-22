@@ -10,6 +10,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -193,3 +194,47 @@ class Service(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(), onupdate=datetime.now())
 
     user = relationship("User", back_populates="services")
+
+
+class Notification(Base):
+    """Объявление администратора.
+
+    Пишется в админке сайта и уходит двумя путями: в кабинет на сайте (пока
+    пользователь не подтвердит прочтение) и в Telegram всем, кто привязал
+    бота. Счётчики рассылки сохраняются здесь же, чтобы в админке было видно,
+    дошло ли сообщение.
+    """
+    __tablename__ = "notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Заголовок необязателен: короткие объявления можно писать без него
+    title: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)
+    # Сколько адресатов было, сколько дошло и сколько отвалилось
+    telegram_total: Mapped[int] = mapped_column(Integer, default=0)
+    telegram_sent: Mapped[int] = mapped_column(Integer, default=0)
+    telegram_failed: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class NotificationRead(Base):
+    """Отметка «Понятно»: объявление прочитано конкретным пользователем.
+
+    Одна запись на пару «объявление — пользователь», иначе повторное нажатие
+    плодило бы дубли и объявление могло бы вернуться в кабинет.
+    """
+    __tablename__ = "notification_reads"
+    __table_args__ = (
+        UniqueConstraint(
+            "notification_id",
+            "user_id",
+            name="uq_notification_reads_notification_user",
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notifications.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)

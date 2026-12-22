@@ -23,6 +23,10 @@ from core.schemas import (
     AdminUsersResponse,
     BalanceResponse,
     InviteResponse,
+    NotificationCreateRequest,
+    NotificationListResponse,
+    NotificationResponse,
+    NotificationSendResponse,
     RegisterResponse,
     ServerResponse,
     ServerUpsertRequest,
@@ -33,11 +37,14 @@ from db.models import User
 from db.repositories import (
     AdminStatsRepository,
     InviteRepository,
+    NotificationRepository,
     ServerRepository,
     ServiceManager,
     ServiceRepository,
     UserRepository,
 )
+from services.bot.broadcast import broadcast_notification
+from services.bot.runtime import get_bot
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -247,6 +254,73 @@ async def admin_delete_service(
         "Администратор удалил услугу %s (%s)", service_id, service.service_type
     )
     return {"ok": True}
+
+
+@router.get("/notifications", response_model=NotificationListResponse)
+async def admin_list_notifications(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    limit: int = Query(50, ge=1, le=200, description="Сколько объявлений вернуть"),
+):
+    """История объявлений: что уже уходило в Telegram и кабинет."""
+    _check_admin(x_admin_uuid)
+
+    notifications = await NotificationRepository.list_recent(db, limit=limit)
+    return NotificationListResponse(
+        notifications=[
+            NotificationResponse.model_validate(item) for item in notifications
+        ]
+    )
+
+
+@router.post("/notifications", response_model=NotificationSendResponse)
+async def admin_send_notification(
+    request: NotificationCreateRequest,
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Сохраняет объявление и сразу рассылает его в Telegram.
+
+    Объявление видят в кабинете все пользователи (до кнопки «Понятно»),
+    а в бота оно уходит тем, кто привязал Telegram. Если бот не запущен
+    (нет токена или локальный режим), объявление всё равно сохраняется —
+    без рассылки.
+    """
+    _check_admin(x_admin_uuid)
+
+    message = request.message.strip()
+    if not message:
+        raise HTTPException(400, "Введите текст уведомления")
+    title = (request.title or "").strip() or None
+
+    notification = await NotificationRepository.create(db, message, title=title)
+
+    recipients = await NotificationRepository.list_telegram_recipients(db)
+    bot = get_bot()
+    sent = 0
+    failed = 0
+    if bot is not None and recipients:
+        try:
+            sent, failed = await broadcast_notification(
+                bot, recipients, title=title, message=message
+            )
+        except Exception:  # noqa: BLE001 — объявление уже сохранено, рассылка вторична
+            logger.exception("Не удалось разослать объявление #%s", notification.id)
+
+    notification = await NotificationRepository.save_delivery_stats(
+        db, notification, total=len(recipients), sent=sent, failed=failed
+    )
+    logger.info(
+        "Объявление #%s: в Telegram отправлено %s из %s, не дошло %s",
+        notification.id,
+        sent,
+        len(recipients),
+        failed,
+    )
+    return NotificationSendResponse(
+        notification=NotificationResponse.model_validate(notification),
+        telegram_configured=bot is not None,
+    )
 
 
 @router.post("/invites", response_model=InviteResponse)

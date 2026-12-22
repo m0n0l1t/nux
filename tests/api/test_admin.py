@@ -253,6 +253,8 @@ async def test_admin_page_serves_html(client):
     assert "<style></style>" not in response.text
     inside_style = response.text.partition("</style>")[0]
     assert ".admin-container" in inside_style
+    # Раздел объявлений: форма отправки есть на странице
+    assert "noticeText" in response.text
 
 
 async def test_admin_page_hidden_without_key(client):

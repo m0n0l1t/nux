@@ -2,6 +2,7 @@ from .admin_stats import AdminStatsRepository
 from .donation import DonationRepository
 from .donation_token import DonationTokenRepository
 from .invite import InviteRepository
+from .notification import NotificationRepository
 from .nux_service import ServiceRepository
 from .payment import PaymentRepository
 from .remnawave import RemnawaveRepository
@@ -15,6 +16,7 @@ __all__ = [
     "DonationRepository",
     "DonationTokenRepository",
     "InviteRepository",
+    "NotificationRepository",
     "PaymentRepository",
     "RemnawaveRepository",
     "ServerRepository",

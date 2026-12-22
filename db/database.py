@@ -272,3 +272,47 @@ async def ensure_users_admin_column():
                 "ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE"
             )
         )
+
+
+# Объявления администратора и отметки о прочтении. Миграции в `.gitignore`,
+# поэтому таблицы создаём на старте, как и остальные новые.
+NOTIFICATIONS_DDL = (
+    "CREATE TABLE IF NOT EXISTS notifications ("
+    " id SERIAL PRIMARY KEY,"
+    " title VARCHAR(120),"
+    " message TEXT NOT NULL,"
+    " created_at TIMESTAMP NOT NULL,"
+    " telegram_total INTEGER NOT NULL DEFAULT 0,"
+    " telegram_sent INTEGER NOT NULL DEFAULT 0,"
+    " telegram_failed INTEGER NOT NULL DEFAULT 0"
+    ")"
+)
+
+NOTIFICATION_READS_DDL = (
+    "CREATE TABLE IF NOT EXISTS notification_reads ("
+    " id SERIAL PRIMARY KEY,"
+    " notification_id INTEGER NOT NULL"
+    "  REFERENCES notifications(id) ON DELETE CASCADE,"
+    " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+    " read_at TIMESTAMP NOT NULL,"
+    " CONSTRAINT uq_notification_reads_notification_user"
+    "  UNIQUE (notification_id, user_id)"
+    ")"
+)
+
+
+async def ensure_notifications_tables():
+    """Создаёт `notifications` и `notification_reads`, если их ещё нет."""
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицы с нужными колонками.
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(text(NOTIFICATIONS_DDL))
+        await conn.execute(text(NOTIFICATION_READS_DDL))
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_notification_reads_user_id "
+                "ON notification_reads (user_id)"
+            )
+        )

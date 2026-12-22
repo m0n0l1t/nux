@@ -38,6 +38,21 @@
         <h2>Сводка</h2>
         <div id="statsGrid" class="stats-grid"></div>
 
+        <h3>📣 Уведомления</h3>
+        <p class="hint">
+            Текст уходит всем пользователям: в Telegram (кто привязал бота) и в
+            кабинет на сайте — там оно висит до кнопки «Понятно».
+        </p>
+        <div class="notice-form">
+            <input type="text" id="noticeTitle" placeholder="Заголовок (необязательно)" maxlength="120">
+            <textarea id="noticeText" placeholder="Текст уведомления" rows="4" maxlength="4000"></textarea>
+            <div class="notice-actions">
+                <button id="sendNoticeBtn" class="btn-primary">📣 Отправить</button>
+                <span id="noticeResult" class="hint hidden"></span>
+            </div>
+        </div>
+        <div id="noticesWrap" class="table-wrap"></div>
+
         <h3>Услуги</h3>
         <div class="users-controls">
             <input type="text" id="serviceSearch" placeholder="Поиск: название, логин или Telegram ID">

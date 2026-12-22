@@ -18,6 +18,7 @@ from db.database import (
     ensure_donation_payments_table,
     ensure_expiry_notified_column,
     ensure_invites_table,
+    ensure_notifications_tables,
     ensure_users_admin_column,
     init_db,
 )
@@ -29,11 +30,13 @@ from routers import (
     cabinet_router,
     donations_router,
     invites_router,
+    notifications_router,
     oauth_router,
     remnawave_router,
     telegram_router,
     wireguard_router,
 )
+from services.bot.runtime import set_bot
 
 if TYPE_CHECKING:
     from aiogram import Bot
@@ -146,11 +149,15 @@ async def lifespan(app: FastAPI):
     await ensure_invites_table()
     # Явный признак админа сайта: админа можно назначить прямо в БД
     await ensure_users_admin_column()
+    # Объявления админа: кабинет на сайте и рассылка в Telegram
+    await ensure_notifications_tables()
 
     tasks: list[asyncio.Task] = []
     tg_bot = None
 
     if not RUN_BOT:
+        # Ссылка на бота могла остаться от предыдущего запуска в том же процессе
+        set_bot(None)
         if LOCAL_MODE:
             logger.info(
                 "🏠 Локальный режим: BOT_TOKEN_LOCAL не задан — бот и уведомления отключены"
@@ -166,6 +173,8 @@ async def lifespan(app: FastAPI):
 
         tg_bot, dp = await init_bot()
         tasks.append(asyncio.create_task(dp.start_polling(tg_bot)))
+        # Ссылка на бота для админки: через неё уходит рассылка объявлений
+        set_bot(tg_bot)
         # Логируем фактического бота: подмена токена в env иначе незаметна.
         await _log_bot_identity(tg_bot)
         if LOCAL_MODE and BOT_USERNAME == "your_bot":
@@ -190,6 +199,8 @@ async def lifespan(app: FastAPI):
             pass
     if tg_bot is not None:
         await tg_bot.session.close()
+    # После остановки рассылать объявления некому
+    set_bot(None)
     logger.info("✅ All background tasks stopped")
 
 
@@ -218,6 +229,7 @@ app.include_router(telegram_router, tags=["Telegram"])
 app.include_router(wireguard_router, tags=["WireGuard"])
 app.include_router(remnawave_router, tags=["Remnawave"])
 app.include_router(invites_router, tags=["Invites"])
+app.include_router(notifications_router, tags=["Notifications"])
 app.include_router(admin_router, tags=["Admin"])
 app.include_router(billing_router, tags=["Billing"])
 app.include_router(donations_router, tags=["Donations"])
