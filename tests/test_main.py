@@ -1,8 +1,10 @@
 """Базовые эндпоинты приложения (внешние сервисы замоканы в conftest)."""
 
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock
 
+from aiogram import Bot
 from httpx import AsyncClient
 
 import main
@@ -111,10 +113,13 @@ async def test_bot_config(client: AsyncClient):
     assert isinstance(data["bot_username"], str)
 
 
-def _fake_bot(username: str, bot_id: int = 1) -> SimpleNamespace:
+def _fake_bot(username: str, bot_id: int = 1) -> Bot:
     """Бот с замоканным getMe."""
-    return SimpleNamespace(
-        get_me=AsyncMock(return_value=SimpleNamespace(id=bot_id, username=username))
+    return cast(
+        Bot,
+        SimpleNamespace(
+            get_me=AsyncMock(return_value=SimpleNamespace(id=bot_id, username=username))
+        ),
     )
 
 
@@ -143,7 +148,10 @@ async def test_bot_identity_warns_on_username_mismatch(mocker):
 async def test_bot_identity_survives_get_me_failure(mocker):
     """Недоступный Telegram не должен ронять старт приложения."""
     logger = mocker.patch("main.logger")
-    bot = SimpleNamespace(get_me=AsyncMock(side_effect=RuntimeError("telegram down")))
+    bot = cast(
+        Bot,
+        SimpleNamespace(get_me=AsyncMock(side_effect=RuntimeError("telegram down"))),
+    )
 
     await main._log_bot_identity(bot)
 

@@ -222,6 +222,7 @@ async def test_admin_upsert_server(client, mocker):
         "endpoint_port": 443,
     }
     # IP проверили на пробелы перед записью в БД
+    assert upsert.await_args is not None
     assert upsert.await_args.args[1] == "9.9.9.9"
     assert upsert.await_args.kwargs["endpoint_host"] == "vpn.example.com"
 
@@ -371,6 +372,7 @@ async def test_admin_users_with_service_counts(client, mocker, admin_headers):
         }
     ]
     # Поиск и пагинация дошли до репозитория
+    assert list_users.await_args is not None
     assert list_users.await_args.kwargs == {"search": "pist", "limit": 10, "offset": 0}
 
 
@@ -414,6 +416,7 @@ async def test_admin_list_services(client, mocker, admin_headers):
     assert item["name"] == "Хитрый Барсук"
     assert item["days_left"] >= 9
     # Фильтр по типу дошёл до репозитория
+    assert list_for_admin.await_args is not None
     assert list_for_admin.await_args.kwargs["service_type"] == "wireguard"
 
 
@@ -429,6 +432,7 @@ async def test_admin_delete_service(client, mocker, admin_headers):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
+    assert delete.await_args is not None
     assert delete.await_args.args[1] is service
 
 

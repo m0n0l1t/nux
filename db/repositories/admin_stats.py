@@ -6,6 +6,7 @@
 """
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import String, and_, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +23,7 @@ class AdminStatsRepository:
     @staticmethod
     async def get_overview(
         db: AsyncSession, expiring_days: int = 3
-    ) -> dict[str, object]:
+    ) -> dict[str, Any]:
         """Сводка по пользователям, услугам и оплатам.
 
         «Активная» услуга — включённая и не просроченная: именно такие реально

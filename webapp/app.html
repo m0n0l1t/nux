@@ -7,7 +7,7 @@
 <div id="appView">
     <div class="container">
         <div class="header">
-            <span>Добро пож</span>аловать, <span id="userName"></span></span>
+            <span>Добро пожаловать, <span id="userName"></span></span>
             <div class="header-buttons">
                 <button class="btn-small" onclick="openInstructions()">📖 Инструкции</button>
                 <button id="telegramLinkBtn" class="btn-small" onclick="showTelegramLink()">📱 Привязать Telegram</button>
@@ -15,28 +15,28 @@
             </div>
         </div>
 
-        <h2></h2>NuxGuard</h2>
+        <h2>NuxGuard</h2>
         <div id="wgServicesList"></div>
 
-        <h3>С</h3>оздать новую услугу NuxGuard</h3>
+        <h3>Создать новую услугу NuxGuard</h3>
         <input type="text" id="wgName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
         <button id="createWgBtn">Создать</button>
         <div id="createResult"></div>
 
         <hr>
 
-        <h2>NuxVLESS</h2></h2>
+        <h2>NuxVLESS</h2>
         <div id="vlessServicesList"></div>
 
-        <h3>Создать</h3> новую подписку NuxVLESS</h3>
+        <h3>Создать новую подписку NuxVLESS</h3>
         <input type="text" id="vlessName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
         <button id="createVlessBtn">Создать</button>
         <div id="createVlessResult"></div>
 
         <hr>
 
-        <h3>Мои инвай</h3>ты</h3>
-        <p>Ссылка</p>-приглашение ведёт на регистрацию с уже подставленным кодом: друг задаёт только логин и пароль, а Telegram привязывает уже в кабинете.</p>
+        <h3>Мои инвайты</h3>
+        <p>Ссылка-приглашение ведёт на регистрацию с уже подставленным кодом: друг задаёт только логин и пароль, а Telegram привязывает уже в кабинете.</p>
         <button id="refreshInvitesBtn">Обновить</button>
         <div id="invitesList"></div>
         <button id="createInviteBtn">Создать инвайт</button>
@@ -48,14 +48,14 @@
     <div class="modal-content">
         <span class="modal-close" onclick="closeModal('telegramLinkModal')">&times;</span>
         <div class="form-box">
-            <h2>📱</h2> Привязать Telegram</h2>
-            <p>Получите код и</p> откройте бота — Telegram привяжется к аккаунту автоматически</p>
+            <h2>📱 Привязать Telegram</h2>
+            <p>Получите код и откройте бота — Telegram привяжется к аккаунту автоматически</p>
             <a id="telegramBotLink" href="#" target="_blank" class="telegram-bot-link">
                 Открыть бота @your_bot
             </a>
             <button id="generateCodeBtn" class="btn-primary btn-full">Получить код</button>
             <div id="telegramCodeResult" class="hidden" style="margin-top: 15px;">
-                <p><strong>Ваш код</strong>:</strong></p>
+                <p><strong>Ваш код</strong>:</p>
                 <code id="telegramCode" class="connect-code"></code>
                 <p class="hint">Откройте бота по кнопке выше. Если ссылка не сработала — отправьте код боту через «🔑 У меня есть инвайт».</p>
             </div>
@@ -69,7 +69,7 @@
     <div class="modal-content modal-large">
         <span class="modal-close" onclick="closeModal('instructionsModal')">&times;</span>
         <div class="instructions-container">
-            <h2></h2>📖 Инструкции</h2>
+            <h2>📖 Инструкции</h2>
 
             <div class="instructions-tabs">
                 <button class="tab-btn active" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
@@ -77,8 +77,8 @@
             </div>
 
             <div id="instruction-guard" class="instruction-tab active">
-                <h3>🔐 Nux</h3>Guard (WireGuard)</h3>
-                <h4>Как создать</h4>:</h4>
+                <h3>🔐 NuxGuard (WireGuard)</h3>
+                <h4>Как создать:</h4>
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
@@ -93,11 +93,11 @@
                         <div class="step-text">Скачайте конфиг — название придумаем сами</div>
                     </div>
                 </div>
-                <h4>Как подключить</h4>:</h4>
+                <h4>Как подключить:</h4>
                 <ul class="instruction-list">
-                    <li>Windows/m</li>acOS/Linux: WireGuard клиент</li>
-                    <li>Android/i</li>OS: AmneziaWG или WireGuard приложение</li>
-                    <li>Импортиру</li>йте .conf файл и подключитесь</li>
+                    <li>Windows/macOS/Linux: WireGuard клиент</li>
+                    <li>Android/iOS: AmneziaWG или WireGuard приложение</li>
+                    <li>Импортируйте .conf файл и подключитесь</li>
                 </ul>
                 <div class="instruction-note">
                     <strong>Оплата:</strong>
