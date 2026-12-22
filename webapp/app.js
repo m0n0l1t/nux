@@ -83,6 +83,123 @@
         if (modal) modal.classList.remove('active');
     }
 
+    // ========== Стили кабинета ==========
+
+    /*
+        Платежи не должны быть видны гостю, поэтому стили оплаты лежат в бандле
+        кабинета (он отдаётся только авторизованным), а не в публичном
+        `/static/style.css`. Вставляем их отдельным элементом стилей в `<head>`:
+        разметку страница получает через `innerHTML`, и тег стилей внутри неё
+        обрывается на закрывающем теге, встреченном в CSS-комментарии.
+    */
+    const CABINET_STYLES = `
+        .pay-form {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 1.25rem;
+            margin: 1rem 0;
+        }
+
+        .pay-fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1rem;
+        }
+
+        .pay-field label {
+            margin-top: 0;
+            font-size: 0.9rem;
+        }
+
+        .pay-field select {
+            margin-bottom: 0;
+        }
+
+        .pay-form > button {
+            width: 100%;
+            margin-top: 1rem;
+        }
+
+        .pay-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #1a73e8;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+            padding: 1.25rem;
+            margin: 1rem 0;
+        }
+
+        .pay-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .pay-tag {
+            background: #e8f0fe;
+            color: #1a73e8;
+            border-radius: 999px;
+            padding: 0.25rem 0.75rem;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .pay-summary {
+            margin: 0 0 1rem;
+        }
+
+        .pay-summary > div {
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 0.4rem 0;
+            border-bottom: 1px dashed #e2e8f0;
+        }
+
+        .pay-summary > div:last-child {
+            border-bottom: none;
+        }
+
+        .pay-summary dt {
+            color: #64748b;
+            font-size: 0.9rem;
+        }
+
+        .pay-summary dd {
+            margin: 0;
+            font-weight: 600;
+            color: #0f172a;
+            text-align: right;
+        }
+
+        .pay-card > .btn-primary {
+            width: 100%;
+        }
+
+        #donationHistory .service {
+            margin: 0.75rem 0;
+        }
+
+        #donationHistory .pay-tag {
+            margin-left: 0.5rem;
+        }
+    `;
+
+    /** Дописывает стили кабинета в `<head>` — один раз за загрузку страницы. */
+    function injectCabinetStyles() {
+        if (document.getElementById('cabinetStyles')) return;
+
+        const style = document.createElement('style');
+        style.id = 'cabinetStyles';
+        style.textContent = CABINET_STYLES;
+        document.head.appendChild(style);
+    }
+
     // ========== Привязка Telegram ==========
 
     let telegramBotUsername = 'your_bot';
@@ -130,6 +247,22 @@
             document.getElementById('telegramError').textContent = err.message;
         } finally {
             setLoading('generateCodeBtn', false);
+        }
+    }
+
+    // ========== Админка ==========
+
+    /** Открывает админку: ключ для вкладки спрашивает у API (только для админа). */
+    async function openAdminPanel() {
+        setLoading('adminPanelBtn', true);
+
+        try {
+            const data = await apiCall('/admin/key');
+            window.open(`/admin?key=${encodeURIComponent(data.key)}`, '_blank', 'noopener');
+        } catch (err) {
+            alert('Админка недоступна: ' + err.message);
+        } finally {
+            setLoading('adminPanelBtn', false);
         }
     }
 
@@ -684,6 +817,7 @@
     document.getElementById('refreshInvitesBtn').onclick = loadInvites;
     document.getElementById('createInviteBtn').onclick = createInvite;
     document.getElementById('generateCodeBtn').onclick = generateTelegramCode;
+    document.getElementById('adminPanelBtn').onclick = openAdminPanel;
     document.getElementById('donationIntentBtn').onclick = startDonation;
     document.getElementById('donationCheckBtn').onclick = checkDonation;
     document.getElementById('donationCopyBtn').onclick = () => {
@@ -724,6 +858,7 @@
 
     // ========== Старт ==========
 
+    injectCabinetStyles();
     loadBotConfig();
     loadWireGuard().catch(() => {});
     loadVless().catch(() => {});

@@ -173,6 +173,10 @@
             const nameEl = document.getElementById('userName');
             if (nameEl) nameEl.textContent = username || bundle.username || '';
 
+            // «⚙️ Админка» видна только админу: его Telegram привязан к ADMIN_TG
+            const adminBtn = document.getElementById('adminPanelBtn');
+            if (adminBtn) adminBtn.classList.toggle('hidden', !bundle.is_admin);
+
             // `<script>` из innerHTML не выполняется — создаём элемент вручную
             const script = document.createElement('script');
             script.textContent = bundle.js;

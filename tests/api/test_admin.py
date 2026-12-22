@@ -1,5 +1,6 @@
 """Тесты админских эндпоинтов. Репозитории и БД замоканы."""
 
+import os
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -247,10 +248,37 @@ async def test_admin_page_serves_html(client):
     assert "__ADMIN_CSS__" not in response.text
     assert "admin-container" in response.text
     assert "nuxAdminKey" in response.text
+    # CSS должен оказаться внутри тега стилей: вне его он вываливается
+    # на страницу текстом (так ломался кабинет с тегом стилей во фрагменте)
+    assert "<style></style>" not in response.text
+    inside_style = response.text.partition("</style>")[0]
+    assert ".admin-container" in inside_style
 
 
 async def test_admin_page_hidden_without_key(client):
     response = await client.get("/admin")
+
+    assert response.status_code == 404
+
+
+async def test_admin_key_for_telegram_admin(client, telegram_admin):
+    """Админ сайта получает ключ админки без ручного ввода."""
+    response = await client.get("/admin/key")
+
+    assert response.status_code == 200
+    assert response.json()["key"] == os.environ["ADMIN_UUID"]
+
+
+async def test_admin_key_denied_for_regular_user(client):
+    """Авторизованному не-админу ключ не отдаётся."""
+    response = await client.get("/admin/key")
+
+    assert response.status_code == 403
+
+
+async def test_admin_key_hidden_from_guest(guest_client):
+    """Для гостя эндпоинт маскируется под несуществующий."""
+    response = await guest_client.get("/admin/key")
 
     assert response.status_code == 404
 

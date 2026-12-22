@@ -2,109 +2,11 @@
     Кабинет Nux — фрагмент, который сервер отдаёт только авторизованному
     пользователю (`GET /app`, см. routers/cabinet.py). В статике этого файла
     нет: иначе содержимое кабинета читалось бы из исходников лендинга.
+
+    Стили оплаты живут не здесь, а в `app.js` (`CABINET_STYLES`): страница
+    вставляет разметку через `innerHTML`, поэтому тег стилей внутрь фрагмента
+    лучше не класть — он легко обрывается и текст CSS виден на странице.
 -->
-
-<style>
-    /*</style>
-        Стили оплаты держим в кабинете, а не в публичном `/static/style.css`:
-        по исходникам лендинга не должно быть видно, что за входом есть платежи.
-    */
-    .pay-form {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 1.25rem;
-        margin: 1rem 0;
-    }
-
-    .pay-fields {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 1rem;
-    }
-
-    .pay-field label {
-        margin-top: 0;
-        font-size: 0.9rem;
-    }
-
-    .pay-field select {
-        margin-bottom: 0;
-    }
-
-    .pay-form > button {
-        width: 100%;
-        margin-top: 1rem;
-    }
-
-    .pay-card {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-left: 4px solid #1a73e8;
-        border-radius: 16px;
-        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
-        padding: 1.25rem;
-        margin: 1rem 0;
-    }
-
-    .pay-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        margin-bottom: 0.75rem;
-    }
-
-    .pay-tag {
-        background: #e8f0fe;
-        color: #1a73e8;
-        border-radius: 999px;
-        padding: 0.25rem 0.75rem;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        white-space: nowrap;
-    }
-
-    .pay-summary {
-        margin: 0 0 1rem;
-    }
-
-    .pay-summary > div {
-        display: flex;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 0.4rem 0;
-        border-bottom: 1px dashed #e2e8f0;
-    }
-
-    .pay-summary > div:last-child {
-        border-bottom: none;
-    }
-
-    .pay-summary dt {
-        color: #64748b;
-        font-size: 0.9rem;
-    }
-
-    .pay-summary dd {
-        margin: 0;
-        font-weight: 600;
-        color: #0f172a;
-        text-align: right;
-    }
-
-    .pay-card > .btn-primary {
-        width: 100%;
-    }
-
-    #donationHistory .service {
-        margin: 0.75rem 0;
-    }
-
-    #donationHistory .pay-tag {
-        margin-left: 0.5rem;
-    }
-</style>
 
 <div id="appView">
     <div class="container">
@@ -113,6 +15,7 @@
             <div class="header-buttons">
                 <button class="btn-small" onclick="openInstructions()">📖 Инструкции</button>
                 <button id="telegramLinkBtn" class="btn-small" onclick="showTelegramLink()">📱 Привязать Telegram</button>
+                <button id="adminPanelBtn" class="btn-small hidden" type="button">⚙️ Админка</button>
                 <button id="logoutBtn">Выйти</button>
             </div>
         </div>

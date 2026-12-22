@@ -165,6 +165,12 @@ class AdminDonationStats(BaseModel):
     count: int = Field(..., description="Сколько донатов учтено")
 
 
+class AdminKeyResponse(BaseModel):
+    """Админский ключ сайта — для админа, вошедшего по Telegram."""
+
+    key: str = Field(..., description="Значение ADMIN_UUID")
+
+
 class AdminStatsResponse(BaseModel):
     """Сводка для админской панели сайта."""
 
@@ -332,3 +338,6 @@ class CabinetBundleResponse(BaseModel):
     html: str = Field(..., description="Фрагмент разметки кабинета")
     js: str = Field(..., description="Скрипт кабинета (внедряется после разметки)")
     username: str = Field("", description="Логин текущего пользователя")
+    is_admin: bool = Field(
+        False, description="Админ ли пользователь (Telegram привязан к ADMIN_TG)"
+    )

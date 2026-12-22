@@ -8,11 +8,13 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.auth import get_admin_user
 from core.config import ADMIN_UUID
 from core.logger import logger
 from core.schemas import (
     AdminCreateUserRequest,
     AdminInviteCreateRequest,
+    AdminKeyResponse,
     AdminServiceItem,
     AdminServicesResponse,
     AdminStatsResponse,
@@ -106,6 +108,19 @@ async def admin_page(
         )
         html = html.replace("<body>", f"<body>\n{bootstrap}", 1)
     return HTMLResponse(html)
+
+
+@router.get("/key", response_model=AdminKeyResponse, include_in_schema=False)
+async def admin_key(
+    _admin: Annotated[User, Depends(get_admin_user)],
+):
+    """Ключ админки для админа, вошедшего на сайт.
+
+    Доступ решает не ключ, а привязка Telegram (`ADMIN_TG`): ключ нужен только
+    потому, что админка открывается отдельной вкладкой и не может прислать JWT.
+    Вызывать его можно только из кабинета — гость получает 404 от маскировки.
+    """
+    return AdminKeyResponse(key=ADMIN_UUID)
 
 
 @router.get("/stats", response_model=AdminStatsResponse)

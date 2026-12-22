@@ -82,6 +82,17 @@ def fake_user():
 
 
 @pytest.fixture
+def telegram_admin(fake_user, mocker):
+    """Делает текущего пользователя админом сайта.
+
+    Админ на сайте — это тот, чей Telegram привязан к `ADMIN_TG`.
+    """
+    fake_user.telegram_id = 500500
+    mocker.patch("core.config.ADMIN_TG", "500500")
+    return fake_user
+
+
+@pytest.fixture
 def db_session():
     """Мок AsyncSession: commit/execute и т.п. — awaitable."""
     session = AsyncMock()

@@ -6,8 +6,14 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import ExpiredSignatureError, JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import ACCESS_TOKEN_EXPIRE_MINUTES, ALGORITHM, SECRET_KEY
+from core.config import (
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    ALGORITHM,
+    SECRET_KEY,
+    is_admin_telegram_id,
+)
 from db.database import get_db
+from db.models import User
 
 security = HTTPBearer()
 
@@ -40,3 +46,21 @@ async def get_current_user(
     if not user or not user.is_active:
         raise HTTPException(401, "User inactive or not found")
     return user
+
+
+def is_site_admin(user: User | None) -> bool:
+    """Админ ли пользователь на сайте.
+
+    Отдельного админского аккаунта нет: права даёт та же привязка Telegram,
+    по которой работает админка в боте (`ADMIN_TG`).
+    """
+    return bool(user) and is_admin_telegram_id(user.telegram_id)
+
+
+async def get_admin_user(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """Текущий пользователь, если он админ сайта; остальным — 403."""
+    if not is_site_admin(current_user):
+        raise HTTPException(403, "Недостаточно прав")
+    return current_user

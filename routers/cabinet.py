@@ -10,7 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 
-from core.auth import get_current_user
+from core.auth import get_current_user, is_site_admin
 from core.schemas import CabinetBundleResponse
 from db.models import User
 
@@ -37,4 +37,5 @@ async def get_cabinet(
         html=html,
         js=js,
         username=current_user.username or "",
+        is_admin=is_site_admin(current_user),
     )

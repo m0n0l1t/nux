@@ -104,7 +104,21 @@ async def test_auth_required_for_cabinet(client: AsyncClient):
     # Оплата донатом работает прямо в кабинете, без перехода в бота
     assert "Оплата донатом" in data["html"]
     assert "loadDonationPlans" in data["js"]
+    # Стили кабинета приходят скриптом: тег стилей внутри фрагмента обрывается
+    # на первом закрывающем теге и CSS вываливается в разметку
+    assert "<style" not in data["html"]
+    assert "CABINET_STYLES" in data["js"]
+    # Обычный пользователь админом не считается
+    assert data["is_admin"] is False
     assert data["username"] == "tester"
+
+
+async def test_cabinet_marks_telegram_admin(client, telegram_admin):
+    """Кабинет сам знает, что вошёл админ: Telegram привязан к ADMIN_TG."""
+    response = await client.get("/app")
+
+    assert response.status_code == 200
+    assert response.json()["is_admin"] is True
 
 
 async def test_bot_config(client: AsyncClient):
