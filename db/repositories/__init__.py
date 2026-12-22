@@ -1,3 +1,4 @@
+from .admin_stats import AdminStatsRepository
 from .donation import DonationRepository
 from .donation_token import DonationTokenRepository
 from .invite import InviteRepository
@@ -10,6 +11,7 @@ from .user import UserRepository
 from .wg import WireGuardRepository
 
 __all__ = [
+    "AdminStatsRepository",
     "DonationRepository",
     "DonationTokenRepository",
     "InviteRepository",

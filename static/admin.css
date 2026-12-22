@@ -1,0 +1,145 @@
+/* Стили админской панели — дополняют style.css */
+
+.admin-container {
+    max-width: 1100px;
+}
+
+/* Ввод админского ключа */
+#authBlock {
+    max-width: 480px;
+}
+
+#authBlock input {
+    width: 100%;
+    margin-bottom: 0.75rem;
+}
+
+/* Карточки статистики */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.stat-card {
+    background: #f8fafc;
+    border-left: 4px solid #1a73e8;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+}
+
+.stat-card.warn {
+    border-left-color: #f59e0b;
+    background: #fffbeb;
+}
+
+.stat-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #1e293b;
+    line-height: 1.2;
+}
+
+.stat-label {
+    color: #64748b;
+    font-size: 0.9rem;
+}
+
+.stat-hint {
+    color: #64748b;
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
+}
+
+/* Таблицы */
+.table-wrap {
+    overflow-x: auto;
+    margin-bottom: 1.5rem;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.admin-table th,
+.admin-table td {
+    padding: 0.6rem 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.admin-table th {
+    background: #f1f5f9;
+    color: #475569;
+    font-weight: 600;
+}
+
+.admin-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.empty-row {
+    color: #64748b;
+    padding: 0.5rem 0 1rem;
+}
+
+/* Поиск и фильтры */
+.users-controls {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.users-controls input {
+    flex: 1 1 260px;
+    margin: 0;
+}
+
+.users-controls select {
+    padding: 0.875rem 1rem;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: white;
+    font-size: 1rem;
+    font-family: inherit;
+    color: #333;
+}
+
+.users-controls select:focus {
+    outline: none;
+    border-color: #1a73e8;
+}
+
+/* Опасное действие — удаление */
+button.btn-danger {
+    background: #ef4444;
+    color: white;
+    border-color: transparent;
+}
+
+button.btn-danger:hover {
+    background: #dc2626;
+}
+
+button.btn-danger:disabled {
+    opacity: 0.5;
+}
+
+.pager {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+    .admin-table th,
+    .admin-table td {
+        white-space: normal;
+    }
+}

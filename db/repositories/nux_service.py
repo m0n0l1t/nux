@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -64,6 +64,54 @@ class ServiceRepository:
             query = query.where(Service.service_type == service_type)
         result = await db.execute(query)
         return list(result.scalars().all())
+
+    @staticmethod
+    async def list_for_admin(
+        db: AsyncSession,
+        search: str | None = None,
+        service_type: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[int, list[Service]]:
+        """Все услуги с владельцами и пагинацией — для админки сайта.
+
+        Возвращает `(общее_количество, [услуги])`. Владельцы подгружаются сразу
+        (`selectinload`): ответ собирается без ленивой подгрузки, иначе в
+        async-сессии будет `MissingGreenlet`. `search` ищет по названию услуги,
+        логину и Telegram ID владельца.
+        """
+        filters = []
+        if service_type:
+            filters.append(Service.service_type == service_type)
+        if search and search.strip():
+            pattern = f"%{search.strip()}%"
+            filters.append(
+                or_(
+                    Service.name.ilike(pattern),
+                    User.username.ilike(pattern),
+                    cast(User.telegram_id, String).like(pattern),
+                )
+            )
+
+        query = (
+            select(Service)
+            .join(User, Service.user_id == User.id)
+            .options(selectinload(Service.user))
+            .where(*filters)
+            .order_by(Service.created_at.desc(), Service.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        total_query = (
+            select(func.count(Service.id))
+            .join(User, Service.user_id == User.id)
+            .where(*filters)
+        )
+
+        result = await db.execute(query)
+        services = list(result.scalars().all())
+        total = (await db.execute(total_query)).scalar() or 0
+        return int(total), services
 
     @staticmethod
     async def get_by_telegram_id(db: AsyncSession, telegram_id: int, service_type: str) -> list[Service]:

@@ -1,23 +1,38 @@
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.logger import logger
 from core.schemas import (
     AdminCreateUserRequest,
     AdminInviteCreateRequest,
+    AdminServiceItem,
+    AdminServicesResponse,
+    AdminStatsResponse,
     AdminTopUpRequest,
+    AdminUserItem,
+    AdminUsersResponse,
     BalanceResponse,
     InviteResponse,
     RegisterResponse,
     ServerResponse,
     ServerUpsertRequest,
 )
+from core.utils import days_left
 from db.database import get_db
 from db.models import User
-from db.repositories import InviteRepository, ServerRepository, UserRepository
+from db.repositories import (
+    AdminStatsRepository,
+    InviteRepository,
+    ServerRepository,
+    ServiceManager,
+    ServiceRepository,
+    UserRepository,
+)
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -25,6 +40,159 @@ router = APIRouter(prefix="/admin", tags=["Admin"])
 if "ADMIN_UUID" not in os.environ and "ADMIN_UUID_DEV" not in os.environ:
     print("⚠️  WARNING: ADMIN_UUID не установлен. Используется insecure default!")
 ADMIN_UUID = os.getenv("ADMIN_UUID") or os.getenv("ADMIN_UUID_DEV", "admin-secret-dev")
+
+
+def _check_admin(x_admin_uuid: str) -> None:
+    """Проверяет админский ключ из заголовка `X-Admin-UUID`."""
+    if x_admin_uuid != ADMIN_UUID:
+        raise HTTPException(403, "Неверный админский ключ")
+
+
+def _server_response(server, active_services: int = 0) -> ServerResponse:
+    """Собирает ответ по серверу — для списка, upsert'а и статистики."""
+    return ServerResponse(
+        id=server.id,
+        ip=server.ip,
+        max_services=server.max_services,
+        is_active=server.is_active,
+        active_services=active_services,
+        api_url=server.api_url,
+        endpoint_host=server.endpoint_host,
+        endpoint_port=server.endpoint_port,
+    )
+
+
+@router.get("", include_in_schema=False)
+@router.get("/", include_in_schema=False)
+async def admin_page():
+    """Админская панель — статическая страница, данные тянет через API."""
+    return FileResponse("static/admin.html")
+
+
+@router.get("/stats", response_model=AdminStatsResponse)
+async def admin_stats(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Сводная статистика: пользователи, услуги, оплаты и нагрузка серверов."""
+    _check_admin(x_admin_uuid)
+
+    overview = await AdminStatsRepository.get_overview(db)
+    servers = await ServerRepository.get_all_with_load(db)
+    return AdminStatsResponse(
+        **overview,
+        servers=[_server_response(server, count) for server, count in servers],
+    )
+
+
+@router.get("/users", response_model=AdminUsersResponse)
+async def admin_list_users(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    search: str | None = Query(
+        None, max_length=100, description="Поиск по логину, инвайту или Telegram ID"
+    ),
+    limit: int = Query(50, ge=1, le=200, description="Сколько пользователей вернуть"),
+    offset: int = Query(0, ge=0, description="Смещение для пагинации"),
+):
+    """Пользователи с количеством услуг — статистика для админки сайта."""
+    _check_admin(x_admin_uuid)
+
+    total, rows = await AdminStatsRepository.list_users(
+        db, search=search, limit=limit, offset=offset
+    )
+    return AdminUsersResponse(
+        total=total,
+        limit=limit,
+        offset=offset,
+        users=[
+            AdminUserItem(
+                id=user.id,
+                username=user.username,
+                telegram_id=user.telegram_id,
+                is_active=user.is_active,
+                balance_stars=user.balance_stars,
+                invite_code_used=user.invite_code_used,
+                created_at=user.created_at,
+                services_total=services_total,
+                services_active=services_active,
+            )
+            for user, services_total, services_active in rows
+        ],
+    )
+
+
+@router.get("/services", response_model=AdminServicesResponse)
+async def admin_list_services(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    search: str | None = Query(
+        None, max_length=100, description="Поиск по названию, логину или Telegram ID"
+    ),
+    service_type: str | None = Query(
+        None, max_length=50, description="Тип услуги: wireguard или remnawave"
+    ),
+    limit: int = Query(50, ge=1, le=200, description="Сколько услуг вернуть"),
+    offset: int = Query(0, ge=0, description="Смещение для пагинации"),
+):
+    """Все услуги с владельцами — из этого списка админ может их удалить."""
+    _check_admin(x_admin_uuid)
+
+    total, services = await ServiceRepository.list_for_admin(
+        db, search=search, service_type=service_type, limit=limit, offset=offset
+    )
+    return AdminServicesResponse(
+        total=total,
+        limit=limit,
+        offset=offset,
+        services=[
+            AdminServiceItem(
+                id=service.id,
+                user_id=service.user_id,
+                username=service.user.username if service.user else None,
+                telegram_id=service.user.telegram_id if service.user else None,
+                service_type=service.service_type,
+                name=service.name,
+                expiration_date=service.expiration_date,
+                days_left=(
+                    days_left(service.expiration_date) if service.expiration_date else 0
+                ),
+                is_active=service.is_active,
+                server_ip=service.server_ip,
+            )
+            for service in services
+        ],
+    )
+
+
+@router.delete("/services/{service_id}")
+async def admin_delete_service(
+    service_id: int,
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Удаляет услугу: сначала внешний ресурс (Amnesia/Remnawave), потом запись в БД."""
+    _check_admin(x_admin_uuid)
+
+    service = await ServiceRepository.get_by_id_with_user(db, service_id)
+    if not service:
+        raise HTTPException(404, "Услуга не найдена")
+
+    try:
+        await ServiceManager.delete_service(db, service)
+    except Exception:  # noqa: BLE001 — любая ошибка внешнего API не должна скрывать 404/502
+        # Внешний сервис не принял удаление — запись в БД осталась целой
+        logger.exception("Не удалось удалить услугу %s", service_id)
+        raise HTTPException(
+            502,
+            "Не удалось удалить услугу из внешнего сервиса. Подробности в логах.",
+        ) from None
+
+    logger.info(
+        "Администратор удалил услугу %s (%s)", service_id, service.service_type
+    )
+    return {"ok": True}
+
 
 @router.post("/invites", response_model=InviteResponse)
 async def admin_create_invite(
@@ -103,19 +271,7 @@ async def admin_list_servers(
         raise HTTPException(403, "Invalid admin UUID")
 
     rows = await ServerRepository.get_all_with_load(db)
-    return [
-        ServerResponse(
-            id=server.id,
-            ip=server.ip,
-            max_services=server.max_services,
-            is_active=server.is_active,
-            active_services=count,
-            api_url=server.api_url,
-            endpoint_host=server.endpoint_host,
-            endpoint_port=server.endpoint_port,
-        )
-        for server, count in rows
-    ]
+    return [_server_response(server, count) for server, count in rows]
 
 
 @router.post("/servers", response_model=ServerResponse)
@@ -141,12 +297,4 @@ async def admin_upsert_server(
         endpoint_host=request.endpoint_host,
         endpoint_port=request.endpoint_port,
     )
-    return ServerResponse(
-        id=server.id,
-        ip=server.ip,
-        max_services=server.max_services,
-        is_active=server.is_active,
-        api_url=server.api_url,
-        endpoint_host=server.endpoint_host,
-        endpoint_port=server.endpoint_port,
-    )
+    return _server_response(server)

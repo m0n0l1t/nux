@@ -156,6 +156,74 @@ class ServerUpsertRequest(BaseModel):
     )
 
 
+# ---- Admin Stats Schemas ----
+class AdminDonationStats(BaseModel):
+    """Сумма подтверждённых донатов в одной валюте."""
+
+    currency: str
+    amount: float
+    count: int = Field(..., description="Сколько донатов учтено")
+
+
+class AdminStatsResponse(BaseModel):
+    """Сводка для админской панели сайта."""
+
+    users_total: int
+    users_active: int
+    users_with_telegram: int
+    users_new_week: int = Field(..., description="Зарегистрировались за 7 дней")
+    balance_total: float = Field(..., description="Сумма балансов пользователей в звёздах")
+    services_total: int
+    services_active: int = Field(..., description="Включены и не просрочены")
+    services_expired: int
+    services_expiring_soon: int = Field(..., description="Истекают в ближайшие дни")
+    services_wireguard: int
+    services_remnawave: int
+    stars_total: float = Field(..., description="Сумма пополнений звёздами")
+    stars_payments: int
+    donations: list[AdminDonationStats]
+    servers: list[ServerResponse]
+
+
+class AdminUserItem(BaseModel):
+    id: int
+    username: str | None
+    telegram_id: int | None
+    is_active: bool
+    balance_stars: float
+    invite_code_used: str | None
+    created_at: datetime
+    services_total: int
+    services_active: int
+
+
+class AdminUsersResponse(BaseModel):
+    total: int = Field(..., description="Сколько пользователей подходит под фильтр")
+    limit: int
+    offset: int
+    users: list[AdminUserItem]
+
+
+class AdminServiceItem(BaseModel):
+    id: int
+    user_id: int
+    username: str | None
+    telegram_id: int | None
+    service_type: str = Field(..., description="wireguard или remnawave")
+    name: str
+    expiration_date: datetime | None
+    days_left: int = Field(..., description="Осталось дней; отрицательное — просрочена")
+    is_active: bool
+    server_ip: str | None
+
+
+class AdminServicesResponse(BaseModel):
+    total: int = Field(..., description="Сколько услуг подходит под фильтр")
+    limit: int
+    offset: int
+    services: list[AdminServiceItem]
+
+
 # ---- Billing Schemas ----
 class BalanceResponse(BaseModel):
     balance_stars: float

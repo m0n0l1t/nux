@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NuxClub — админка</title>
+    <link rel="stylesheet" href="/static/style.css?v=5">
+    <link rel="stylesheet" href="/static/admin.css?v=1">
+</head>
+<body>
+
+<div class="container admin-container">
+    <div class="header">
+        <span>🛠 Админка NuxClub</span>
+        <div class="header-buttons">
+            <button id="refreshBtn" class="btn-small hidden">🔄 Обновить</button>
+            <button id="logoutBtn" class="hidden">Выйти</button>
+        </div>
+    </div>
+
+    <!-- Ввод админского ключа -->
+    <div id="authBlock">
+        <p class="hint">
+            Данные доступны по админскому ключу — это <code>ADMIN_UUID</code> из
+            env-файла. Ключ хранится только в этой вкладке и исчезает при её закрытии.
+        </p>
+        <input type="password" id="adminKeyInput" placeholder="Админский ключ" autocomplete="off">
+        <button id="authBtn" class="btn-primary">Войти</button>
+        <div id="authError" class="error hidden"></div>
+    </div>
+
+    <!-- Панель -->
+    <div id="dashboard" class="hidden">
+        <h2>Сводка</h2>
+        <div id="statsGrid" class="stats-grid"></div>
+
+        <h3>Услуги</h3>
+        <div class="users-controls">
+            <input type="text" id="serviceSearch" placeholder="Поиск: название, логин или Telegram ID">
+            <select id="serviceType">
+                <option value="">Все типы</option>
+                <option value="wireguard">NuxGuard</option>
+                <option value="remnawave">NuxVLESS</option>
+            </select>
+            <button id="searchServicesBtn" class="btn-small">Найти</button>
+        </div>
+        <div id="servicesWrap" class="table-wrap"></div>
+        <div class="pager">
+            <button id="servicesPrevBtn" class="btn-small">← Назад</button>
+            <span id="servicesPageInfo" class="hint"></span>
+            <button id="servicesNextBtn" class="btn-small">Вперёд →</button>
+        </div>
+
+        <h3>Серверы</h3>
+        <div id="serversWrap" class="table-wrap"></div>
+
+        <h3>Пользователи</h3>
+        <div class="users-controls">
+            <input type="text" id="userSearch" placeholder="Поиск: логин, инвайт или Telegram ID">
+            <button id="searchBtn" class="btn-small">Найти</button>
+        </div>
+        <div id="usersWrap" class="table-wrap"></div>
+        <div class="pager">
+            <button id="prevPageBtn" class="btn-small">← Назад</button>
+            <span id="pageInfo" class="hint"></span>
+            <button id="nextPageBtn" class="btn-small">Вперёд →</button>
+        </div>
+        <div id="dashboardError" class="error hidden"></div>
+    </div>
+</div>
+
+<script src="/static/admin.js?v=1"></script>
+</body>
+</html>

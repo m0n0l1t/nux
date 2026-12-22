@@ -1,10 +1,17 @@
 """Тесты админских эндпоинтов. Репозитории и БД замоканы."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from db.repositories import InviteRepository, ServerRepository, UserRepository
+from db.repositories import (
+    AdminStatsRepository,
+    InviteRepository,
+    ServerRepository,
+    ServiceManager,
+    ServiceRepository,
+    UserRepository,
+)
 
 INVITE_BODY = {"expires_at": None, "x_admin_uuid": "test-admin-uuid"}
 
@@ -227,3 +234,218 @@ async def test_admin_upsert_server_rejects_blank_ip(client):
     )
 
     assert response.status_code == 400
+
+
+async def test_admin_page_serves_html(client):
+    """Страница админки — статика, без ключа в заголовке."""
+    response = await client.get("/admin")
+
+    assert response.status_code == 200
+    assert "Админка" in response.text
+
+
+async def test_admin_stats_requires_valid_uuid(client):
+    response = await client.get("/admin/stats", headers={"X-Admin-UUID": "wrong"})
+
+    assert response.status_code == 403
+
+
+async def test_admin_stats_overview(client, mocker, admin_headers):
+    mocker.patch.object(
+        AdminStatsRepository,
+        "get_overview",
+        AsyncMock(
+            return_value={
+                "users_total": 10,
+                "users_active": 8,
+                "users_with_telegram": 6,
+                "users_new_week": 3,
+                "balance_total": 42.5,
+                "services_total": 20,
+                "services_active": 15,
+                "services_expired": 4,
+                "services_expiring_soon": 2,
+                "services_wireguard": 9,
+                "services_remnawave": 6,
+                "stars_total": 100.0,
+                "stars_payments": 5,
+                "donations": [
+                    {"currency": "RUB", "amount": 450.0, "count": 3}
+                ],
+            }
+        ),
+    )
+    mocker.patch.object(
+        ServerRepository,
+        "get_all_with_load",
+        AsyncMock(
+            return_value=[
+                (
+                    SimpleNamespace(
+                        id=1,
+                        ip="10.0.0.1",
+                        max_services=100,
+                        is_active=True,
+                        api_url=None,
+                        endpoint_host=None,
+                        endpoint_port=None,
+                    ),
+                    7,
+                )
+            ]
+        ),
+    )
+
+    response = await client.get("/admin/stats", headers=admin_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["users_total"] == 10
+    assert body["services_active"] == 15
+    assert body["services_expiring_soon"] == 2
+    assert body["stars_total"] == 100.0
+    assert body["donations"] == [{"currency": "RUB", "amount": 450.0, "count": 3}]
+    assert body["servers"] == [
+        {
+            "id": 1,
+            "ip": "10.0.0.1",
+            "max_services": 100,
+            "is_active": True,
+            "active_services": 7,
+            "api_url": None,
+            "endpoint_host": None,
+            "endpoint_port": None,
+        }
+    ]
+
+
+async def test_admin_users_requires_valid_uuid(client):
+    response = await client.get("/admin/users", headers={"X-Admin-UUID": "wrong"})
+
+    assert response.status_code == 403
+
+
+async def test_admin_users_with_service_counts(client, mocker, admin_headers):
+    user = SimpleNamespace(
+        id=5,
+        username="pistachio",
+        telegram_id=123456,
+        is_active=True,
+        balance_stars=12.0,
+        invite_code_used="invite-1",
+        created_at=datetime(2025, 1, 2, 3, 4, 5),
+    )
+    list_users = AsyncMock(return_value=(1, [(user, 3, 2)]))
+    mocker.patch.object(AdminStatsRepository, "list_users", list_users)
+
+    response = await client.get(
+        "/admin/users?search=pist&limit=10&offset=0", headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    assert body["limit"] == 10
+    assert body["offset"] == 0
+    assert body["users"] == [
+        {
+            "id": 5,
+            "username": "pistachio",
+            "telegram_id": 123456,
+            "is_active": True,
+            "balance_stars": 12.0,
+            "invite_code_used": "invite-1",
+            "created_at": "2025-01-02T03:04:05",
+            "services_total": 3,
+            "services_active": 2,
+        }
+    ]
+    # Поиск и пагинация дошли до репозитория
+    assert list_users.await_args.kwargs == {"search": "pist", "limit": 10, "offset": 0}
+
+
+async def test_admin_users_rejects_bad_limit(client, admin_headers):
+    response = await client.get("/admin/users?limit=0", headers=admin_headers)
+
+    assert response.status_code == 422
+
+
+async def test_admin_services_requires_valid_uuid(client):
+    response = await client.get("/admin/services", headers={"X-Admin-UUID": "wrong"})
+
+    assert response.status_code == 403
+
+
+async def test_admin_list_services(client, mocker, admin_headers):
+    service = SimpleNamespace(
+        id=11,
+        user_id=5,
+        user=SimpleNamespace(username="pistachio", telegram_id=123456),
+        service_type="wireguard",
+        name="Хитрый Барсук",
+        expiration_date=datetime.now() + timedelta(days=10),
+        is_active=True,
+        server_ip="10.0.0.1",
+    )
+    list_for_admin = AsyncMock(return_value=(1, [service]))
+    mocker.patch.object(ServiceRepository, "list_for_admin", list_for_admin)
+
+    response = await client.get(
+        "/admin/services?service_type=wireguard&limit=10", headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    item = body["services"][0]
+    assert item["id"] == 11
+    assert item["username"] == "pistachio"
+    assert item["telegram_id"] == 123456
+    assert item["name"] == "Хитрый Барсук"
+    assert item["days_left"] >= 9
+    # Фильтр по типу дошёл до репозитория
+    assert list_for_admin.await_args.kwargs["service_type"] == "wireguard"
+
+
+async def test_admin_delete_service(client, mocker, admin_headers):
+    service = SimpleNamespace(id=11, service_type="wireguard", name="Хитрый Барсук")
+    mocker.patch.object(
+        ServiceRepository, "get_by_id_with_user", AsyncMock(return_value=service)
+    )
+    delete = AsyncMock()
+    mocker.patch.object(ServiceManager, "delete_service", delete)
+
+    response = await client.delete("/admin/services/11", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert delete.await_args.args[1] is service
+
+
+async def test_admin_delete_service_not_found(client, mocker, admin_headers):
+    mocker.patch.object(
+        ServiceRepository, "get_by_id_with_user", AsyncMock(return_value=None)
+    )
+
+    response = await client.delete("/admin/services/999", headers=admin_headers)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Услуга не найдена"
+
+
+async def test_admin_delete_service_external_error(client, mocker, admin_headers):
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_id_with_user",
+        AsyncMock(return_value=SimpleNamespace(id=11, service_type="wireguard")),
+    )
+    mocker.patch.object(
+        ServiceManager,
+        "delete_service",
+        AsyncMock(side_effect=RuntimeError("Amnesia недоступна")),
+    )
+
+    response = await client.delete("/admin/services/11", headers=admin_headers)
+
+    assert response.status_code == 502
+    assert "внешнего сервиса" in response.json()["detail"]
