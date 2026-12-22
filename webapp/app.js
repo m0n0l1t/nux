@@ -271,46 +271,61 @@
             font-size: 0.8rem;
         }
 
-        /* Вкладки кабинета: разделы открываются по одному, а не лентой.
-           Классы взяты свои, а не `.tab-btn`: тот используется модалкой
-           инструкций, и общие правки ломали бы её внешний вид. */
+        /* Вкладки кабинета: сегментированный переключатель — сразу видно,
+           что это кнопки, а не подписи. Классы свои: общий tab-btn
+           используется модалкой инструкций, и правки ломали бы её вид. */
         .cabinet-tabs {
             display: flex;
             flex-wrap: wrap;
-            gap: 0.5rem;
+            gap: 0.35rem;
             margin: 0 0 1.75rem;
-            border-bottom: 2px solid var(--border);
+            padding: 0.35rem;
+            background: var(--surface-sunken);
+            border-radius: 16px;
         }
 
         .cabinet-tab {
-            /* На узком экране общее правило для button раздувает вкладки
-               в столбик — держим их строками с переносом */
+            /* На узком экране общее правило для кнопок растягивает их в
+               столбик — держим вкладки строками с переносом */
             flex: 1 1 140px;
             width: auto;
             margin: 0;
-            padding: 0.875rem 1rem;
+            padding: 0.7rem 1rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             background: transparent;
             border: none;
-            border-bottom: 3px solid transparent;
-            border-radius: 0;
-            color: var(--text-muted);
+            border-radius: 12px;
+            color: var(--text-secondary);
             font-size: 0.95rem;
             font-weight: 600;
             white-space: nowrap;
             cursor: pointer;
-            transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+            transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
         }
 
         .cabinet-tab:hover {
+            background: var(--accent-tint);
             color: var(--accent);
-            background: var(--surface-muted);
             transform: none;
         }
 
+        .cabinet-tab:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
         .cabinet-tab.active {
-            color: var(--accent);
-            border-bottom-color: var(--accent);
-            background: transparent;
+            background: var(--accent-gradient);
+            color: var(--accent-contrast);
+            box-shadow: var(--shadow-accent-sm);
+        }
+
+        /* У выбранной вкладки фон заливной — ховер его не перекрашивает */
+        .cabinet-tab.active:hover {
+            background: var(--accent-gradient);
+            color: var(--accent-contrast);
         }
 
         /* Срок ближайшего окончания прямо в названии вкладки: видно, не
@@ -318,18 +333,28 @@
         .cabinet-tab-badge {
             display: inline-block;
             margin-left: 0.4rem;
-            padding: 0.1rem 0.5rem;
+            padding: 0.1rem 0.55rem;
             border-radius: 999px;
             background: var(--accent-soft);
             color: var(--accent);
             font-size: 0.75rem;
             font-weight: 700;
-            vertical-align: middle;
         }
 
         .cabinet-tab-badge.expired {
             background: var(--danger-soft);
             color: var(--danger-text);
+        }
+
+        /* На залитой вкладке бейдж светлый, иначе сливался бы с фоном */
+        .cabinet-tab.active .cabinet-tab-badge {
+            background: rgba(255, 255, 255, 0.24);
+            color: var(--accent-contrast);
+        }
+
+        .cabinet-tab.active .cabinet-tab-badge.expired {
+            background: var(--danger-bg);
+            color: var(--danger-contrast);
         }
 
         .cabinet-panel {
@@ -1155,9 +1180,17 @@
     // ========== Обработчики ==========
 
     document.getElementById('logoutBtn').onclick = logout;
-    document.querySelectorAll('.cabinet-tab').forEach(tab => {
-        tab.onclick = () => showCabinetTab(tab.dataset.cabinetTab);
-    });
+
+    // Вкладки ловим делегированием: клик может прийти по бейджу внутри
+    // кнопки, а разметку кабинета страница пересоздаёт при каждом входе
+    const cabinetTabsNav = document.querySelector('.cabinet-tabs');
+    if (cabinetTabsNav) {
+        cabinetTabsNav.addEventListener('click', (event) => {
+            const tab = event.target.closest('.cabinet-tab');
+            if (tab) showCabinetTab(tab.dataset.cabinetTab);
+        });
+    }
+
     document.getElementById('createWgBtn').onclick = createWireguard;
     document.getElementById('createVlessBtn').onclick = createVless;
     document.getElementById('refreshInvitesBtn').onclick = loadInvites;
