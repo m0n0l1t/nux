@@ -93,32 +93,70 @@
         обрывается на закрывающем теге, встреченном в CSS-комментарии.
     */
     const CABINET_STYLES = `
+        /* Форма оплаты повторяет вид карточек ниже: белая, с мягкой тенью */
         .pay-form {
-            background: #f8fafc;
+            background: white;
             border: 1px solid #e2e8f0;
             border-radius: 16px;
-            padding: 1.25rem;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+            padding: 1.25rem 1.5rem;
             margin: 1rem 0;
         }
 
         .pay-fields {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 1rem;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1rem 1.25rem;
+        }
+
+        .pay-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
         }
 
         .pay-field label {
-            margin-top: 0;
-            font-size: 0.9rem;
+            margin: 0;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #475569;
         }
 
+        /* Нативная стрелка заезжала под длинный текст — рисуем свою */
         .pay-field select {
-            margin-bottom: 0;
+            margin: 0;
+            padding: 0.7rem 2.6rem 0.7rem 0.9rem;
+            border-radius: 12px;
+            border: 2px solid #e2e8f0;
+            background-color: white;
+            background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='20'%20height='20'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%2364748b'%20stroke-width='2.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M6%209l6%206%206-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.9rem center;
+            background-size: 1.1rem;
+            -webkit-appearance: none;
+            appearance: none;
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .pay-field select:hover {
+            border-color: #cbd5e1;
+        }
+
+        .pay-field select:focus {
+            border-color: #1a73e8;
+            box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.12);
         }
 
         .pay-form > button {
             width: 100%;
-            margin-top: 1rem;
+            margin-top: 1.25rem;
         }
 
         .pay-card {
