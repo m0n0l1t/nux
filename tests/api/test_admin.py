@@ -255,6 +255,9 @@ async def test_admin_page_serves_html(client):
     assert ".admin-container" in inside_style
     # Раздел объявлений: форма отправки есть на странице
     assert "noticeText" in response.text
+    # Переключатель темы: скрипт общий, кнопка на странице
+    assert "data-theme-toggle" in response.text
+    assert "/static/theme.js" in response.text
 
 
 async def test_admin_page_hidden_without_key(client):

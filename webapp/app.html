@@ -13,6 +13,8 @@
         <div class="header">
             <span>Добро пожаловать, <span id="userName"></span></span>
             <div class="header-buttons">
+                <button class="theme-toggle" type="button" data-theme-toggle
+                        aria-label="Переключить тёмную тему" title="Светлая и тёмная тема"></button>
                 <button class="btn-small" onclick="openInstructions()">📖 Инструкции</button>
                 <button id="telegramLinkBtn" class="btn-small" onclick="showTelegramLink()">📱 Привязать Telegram</button>
                 <button id="adminPanelBtn" class="btn-small hidden" type="button">⚙️ Админка</button>
@@ -136,40 +138,96 @@
             <h2>📖 Инструкции</h2>
 
             <div class="instructions-tabs">
-                <button class="tab-btn active" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
-                <button class="tab-btn" onclick="showInstructionTab('payment')">💳 Оплата</button>
+                <button class="tab-btn active" data-tab="vless" onclick="showInstructionTab('vless')">🌐 NuxVLESS</button>
+                <button class="tab-btn" data-tab="guard" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
+                <button class="tab-btn" data-tab="payment" onclick="showInstructionTab('payment')">💳 Оплата</button>
+                <button class="tab-btn" data-tab="tips" onclick="showInstructionTab('tips')">🧭 Советы</button>
             </div>
 
-            <div id="instruction-guard" class="instruction-tab active">
-                <h3>🔐 NuxGuard (WireGuard)</h3>
-                <h4>Как создать:</h4>
+            <div id="instruction-vless" class="instruction-tab active">
+                <h3>🌐 NuxVLESS</h3>
+                <h4>1. Получите подписку</h4>
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
-                        <div class="step-text">Войдите в личный кабинет или бота</div>
+                        <div class="step-text">В разделе NuxVLESS введите название (необязательно) и нажмите «Создать»</div>
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
-                        <div class="step-text">Нажмите "➕ Создать"</div>
-                    </div>
-                    <div class="step">
-                        <div class="step-number">3</div>
-                        <div class="step-text">Скачайте конфиг — название придумаем сами</div>
+                        <div class="step-text">В карточке подписки откройте «🔗 Ссылка на подписку» и скопируйте адрес — это подписка, одна на все устройства</div>
                     </div>
                 </div>
-                <h4>Как подключить:</h4>
+                <h4>2. Установите клиент</h4>
                 <ul class="instruction-list">
-                    <li>Windows/macOS/Linux: WireGuard клиент</li>
-                    <li>Android/iOS: AmneziaWG или WireGuard приложение</li>
-                    <li>Импортируйте .conf файл и подключитесь</li>
+                    <li><strong>Android:</strong> v2rayNG, NekoBox, Hiddify, v2rayTun</li>
+                    <li><strong>iOS:</strong> Streisand, v2rayTun, Hiddify, V2Box</li>
+                    <li><strong>Windows:</strong> v2rayN, Nekoray, Hiddify</li>
+                    <li><strong>macOS:</strong> Hiddify, V2Box, Nekoray</li>
+                    <li><strong>Linux:</strong> Nekoray, Hiddify, v2rayA</li>
+                </ul>
+                <h4>3. Импортируйте подписку</h4>
+                <ul class="instruction-list">
+                    <li>Клиент → «Подписки» → «+» (или «Импорт из буфера обмена»)</li>
+                    <li>Вставьте ссылку и нажмите «Обновить»</li>
+                    <li>Выберите любой конфиг из списка и подключитесь</li>
                 </ul>
                 <div class="instruction-note">
-                    <strong>Оплата:</strong>
+                    <strong>Российские сайты — напрямую</strong>
                     <ul>
-                        <li>💳 Донатом — дни добавляются к услуге</li>
-                        <li>✅ Безлимитный трафик</li>
+                        <li>В правилах маршрутизации добавьте <code>.ru</code>, <code>.рф</code>, <code>geoip:ru</code> и домашнюю сеть в direct (bypass)</li>
+                        <li>Остальной трафик оставьте через прокси</li>
+                        <li>Подробнее — на вкладке «🧭 Советы»</li>
                     </ul>
                 </div>
+                <h4>Ссылки</h4>
+                <ul class="instruction-list">
+                    <li><a href="https://github.com/2dust/v2rayNG" target="_blank" rel="noopener">v2rayNG</a> (Android), <a href="https://github.com/2dust/v2rayN" target="_blank" rel="noopener">v2rayN</a> (Windows)</li>
+                    <li><a href="https://github.com/MatsuriDayo/NekoBoxForAndroid" target="_blank" rel="noopener">NekoBox</a> (Android), <a href="https://github.com/MatsuriDayo/nekoray" target="_blank" rel="noopener">Nekoray</a> (Windows/Linux)</li>
+                    <li><a href="https://hiddify.com" target="_blank" rel="noopener">Hiddify</a> — Android, iOS, Windows, macOS, Linux</li>
+                </ul>
+            </div>
+
+            <div id="instruction-guard" class="instruction-tab">
+                <h3>🔐 NuxGuard (AmneziaWG)</h3>
+                <h4>1. Создайте конфиг</h4>
+                <div class="instruction-steps">
+                    <div class="step">
+                        <div class="step-number">1</div>
+                        <div class="step-text">В разделе NuxGuard нажмите «Создать» — название придумаем сами</div>
+                    </div>
+                    <div class="step">
+                        <div class="step-number">2</div>
+                        <div class="step-text">Скачайте .conf кнопкой «Скачать конфиг» (в боте — «📥 Скачать конфиг»)</div>
+                    </div>
+                </div>
+                <h4>2. Установите клиент</h4>
+                <ul class="instruction-list">
+                    <li><strong>Windows/macOS/Linux:</strong> AmneziaVPN</li>
+                    <li><strong>Android:</strong> AmneziaVPN или приложение AmneziaWG</li>
+                    <li><strong>iOS:</strong> AmneziaVPN из App Store</li>
+                </ul>
+                <div class="instruction-note">
+                    <strong>Обычный WireGuard-клиент не подойдёт</strong>
+                    <ul>
+                        <li>NuxGuard использует маскировку AmneziaWG (Jc, S1, H1…)</li>
+                        <li>Официальный WireGuard эти параметры игнорирует — соединение не поднимется</li>
+                    </ul>
+                </div>
+                <h4>3. Импортируйте .conf</h4>
+                <ul class="instruction-list">
+                    <li>AmneziaVPN → «+» → «Импорт из файла»</li>
+                    <li>Выберите скачанный .conf и подключитесь</li>
+                    <li>Одна подписка/конфиг — одно устройство</li>
+                </ul>
+                <h4>4. Российские сайты — напрямую</h4>
+                <ul class="instruction-list">
+                    <li>В настройках подключения включите раздельное туннелирование (split tunneling)</li>
+                    <li>Вынесите из туннеля банки, госуслуги и другие российские сервисы</li>
+                </ul>
+                <h4>Ссылки</h4>
+                <ul class="instruction-list">
+                    <li><a href="https://amnezia.org" target="_blank" rel="noopener">amnezia.org</a> — приложение и документация</li>
+                </ul>
             </div>
 
             <div id="instruction-payment" class="instruction-tab">
@@ -201,6 +259,42 @@
                         <li>Оплатить можно и из бота — «💳 Донат»</li>
                     </ul>
                 </div>
+            </div>
+
+            <div id="instruction-tips" class="instruction-tab">
+                <h3>🧭 Советы</h3>
+
+                <h4>Российские сервисы</h4>
+                <ul class="instruction-list">
+                    <li>Банки, госуслуги, налоговая, операторы и маркетплейсы видят иностранный IP</li>
+                    <li>Доступ могут ограничить или потребовать подтверждение</li>
+                    <li>Не ходите в них через VPN — выключайте его или исключайте эти сервисы из туннеля</li>
+                </ul>
+
+                <h4>Как настроить раздельное туннелирование</h4>
+                <ul class="instruction-list">
+                    <li><strong>AmneziaVPN:</strong> откройте подключение → «Split tunneling» и отметьте сайты и приложения, которые должны работать без VPN</li>
+                    <li><strong>Hiddify:</strong> «Настройки» → «Раздельное туннелирование» / правила маршрутизации</li>
+                    <li><strong>v2rayN / v2rayNG / NekoBox:</strong> «Правила маршрутизации» — <code>.ru</code>, <code>.рф</code>, <code>geoip:ru</code> и домашнюю сеть в direct (bypass), остальное — proxy</li>
+                </ul>
+
+                <div class="instruction-note">
+                    <strong>Чего лучше не делать</strong>
+                    <ul>
+                        <li>Не используйте официальный WireGuard-клиент с NuxGuard — он не понимает маскировку AmneziaWG</li>
+                        <li>Не берите бесплатные VPN, «ускорители» и расширения браузера — они часто собирают трафик</li>
+                        <li>Не качайте клиенты со сторонних сайтов и из APK-сборок — только официальные сторы, GitHub и сайты разработчиков</li>
+                        <li>Не публикуйте ссылку подписки и не передавайте .conf — это доступ к вашему трафику</li>
+                        <li>Один конфиг — одно устройство; для нового устройства создайте новый</li>
+                    </ul>
+                </div>
+
+                <h4>Ссылки</h4>
+                <ul class="instruction-list">
+                    <li><a href="https://amnezia.org" target="_blank" rel="noopener">amnezia.org</a></li>
+                    <li><a href="https://hiddify.com" target="_blank" rel="noopener">hiddify.com</a></li>
+                    <li><a href="https://github.com/2dust/v2rayNG" target="_blank" rel="noopener">v2rayNG</a>, <a href="https://github.com/2dust/v2rayN" target="_blank" rel="noopener">v2rayN</a></li>
+                </ul>
             </div>
         </div>
     </div>

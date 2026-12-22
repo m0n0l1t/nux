@@ -44,6 +44,15 @@ async def test_guest_sees_landing_and_health(guest_client: AsyncClient):
     assert (await guest_client.get("/health")).status_code == 200
 
 
+async def test_theme_script_is_public(guest_client: AsyncClient):
+    """Переключатель темы общий для страниц, поэтому лежит в публичной статике."""
+    response = await guest_client.get("/static/theme.js")
+
+    assert response.status_code == 200
+    # Без атрибута на <html> не работает ни одна тёмная тема
+    assert "data-theme" in response.text
+
+
 async def test_api_masked_for_guest(guest_client: AsyncClient):
     """Без токена разделы отвечают 404, а не 401 — иначе видно их существование."""
     for path in (
@@ -74,7 +83,7 @@ async def test_landing_does_not_mention_services(guest_client: AsyncClient):
         "подписк",
         "оплат",
     )
-    for path in ("/", "/static/landing.js"):
+    for path in ("/", "/static/landing.js", "/static/theme.js"):
         text = (await guest_client.get(path)).text.lower()
         for word in forbidden:
             assert word not in text, f"{word} найден в {path}"
@@ -109,6 +118,8 @@ async def test_auth_required_for_cabinet(client: AsyncClient):
     # на первом закрывающем теге и CSS вываливается в разметку
     assert "<style" not in data["html"]
     assert "CABINET_STYLES" in data["js"]
+    # Переключатель темы есть и в кабинете: кнопку рисует общий style.css
+    assert "data-theme-toggle" in data["html"]
     # Обычный пользователь админом не считается
     assert data["is_admin"] is False
     assert data["username"] == "tester"

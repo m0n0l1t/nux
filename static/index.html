@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NuxClub — Всё о фисташках</title>
-    <link rel="stylesheet" href="/static/style.css?v=5">
+    <!-- Тему ставим до отрисовки, иначе страница мигнёт светлым фоном -->
+    <script src="/static/theme.js?v=1"></script>
+    <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
 
@@ -15,6 +17,8 @@
         <div class="nav-container">
             <div class="nav-brand">🛡️ NuxClub</div>
             <div class="nav-buttons">
+                <button class="theme-toggle" type="button" data-theme-toggle
+                        aria-label="Переключить тёмную тему" title="Светлая и тёмная тема"></button>
                 <button class="btn-secondary" onclick="showLoginModal()">Войти</button>
                 <button class="btn-primary" onclick="showRegisterModal()">Регистрация</button>
             </div>

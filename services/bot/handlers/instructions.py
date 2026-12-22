@@ -16,6 +16,7 @@ async def show_instructions(callback: CallbackQuery):
     kb = InlineKeyboardBuilder()
     kb.button(text="🌐 NuxVLESS", callback_data="help_vless")
     kb.button(text="🔐 NuxGuard", callback_data="help_guard")
+    kb.button(text="🧭 Советы", callback_data="help_tips")
     kb.button(text="💳 Оплата", callback_data="help_payment")
     kb.button(text="🔙 Назад", callback_data="back_to_menu")
     kb.adjust(2)
@@ -33,18 +34,31 @@ async def help_vless(callback: CallbackQuery):
         await callback.answer()
         return
     text = (
-        "🌐 <b>NuxVLESS (Remnawave)</b>\n\n"
-        "<b>Как получить подписку:</b>\n"
-        "1️⃣ /menu → '🌐 NuxVLESS'\n"
-        "2️⃣ Нажмите '➕ Создать подписку'\n"
-        "3️⃣ Откройте ссылку на подписку — она готова к импорту\n\n"
-        "<b>Как подключиться:</b>\n"
-        "• Android/iOS: v2rayTun, Hiddify, Streisand\n"
-        "• Windows/macOS/Linux: v2rayN, Hiddify, Nekoray\n"
-        "• Добавьте ссылку как подписку и обновите конфиги\n\n"
-        "<b>Важно:</b>\n"
-        "✅ Одна подписка на все устройства\n"
-        "✅ Список и удаление — в разделе NuxVLESS"
+        "🌐 <b>NuxVLESS</b>\n\n"
+        "<b>1. Получите подписку</b>\n"
+        "/menu → «🌐 NuxVLESS» → «➕ Создать подписку». Ссылка появится в "
+        "карточке подписки (кнопка «🚀 Открыть подписку») — скопируйте её "
+        "долгим нажатием. Это одна подписка на все устройства.\n\n"
+        "<b>2. Установите клиент</b>\n"
+        "• Android: v2rayNG, NekoBox, Hiddify, v2rayTun\n"
+        "• iOS: Streisand, v2rayTun, Hiddify, V2Box\n"
+        "• Windows: v2rayN, Nekoray, Hiddify\n"
+        "• macOS: Hiddify, V2Box, Nekoray\n"
+        "• Linux: Nekoray, Hiddify, v2rayA\n\n"
+        "<b>3. Импортируйте подписку</b>\n"
+        "Клиент → «Подписки» → «+» (или «Импорт из буфера обмена») → вставьте "
+        "ссылку → «Обновить». Появятся конфиги: выберите любой и подключитесь.\n\n"
+        "<b>4. Российские сайты — напрямую</b>\n"
+        "В правилах маршрутизации уберите из туннеля <code>.ru</code>, "
+        "<code>.рф</code>, <code>geoip:ru</code> и домашнюю сеть (direct/"
+        "bypass), остальное оставьте через прокси. Так банки и госуслуги "
+        "увидят обычный IP.\n\n"
+        "<b>Ссылки:</b>\n"
+        "<a href=\"https://github.com/2dust/v2rayNG\">v2rayNG (Android)</a>, "
+        "<a href=\"https://github.com/2dust/v2rayN\">v2rayN (Windows)</a>, "
+        "<a href=\"https://github.com/MatsuriDayo/NekoBoxForAndroid\">NekoBox</a>, "
+        "<a href=\"https://github.com/MatsuriDayo/nekoray\">Nekoray</a>, "
+        "<a href=\"https://hiddify.com\">Hiddify</a>"
     )
     await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()
@@ -56,18 +70,67 @@ async def help_guard(callback: CallbackQuery):
         await callback.answer()
         return
     text = (
-        "🔐 <b>NuxGuard (WireGuard)</b>\n\n"
-        "<b>Как создать:</b>\n"
-        "1️⃣ Войдите в личный кабинет или бота\n"
-        "2️⃣ Нажмите '➕ Создать'\n"
-        "3️⃣ Скачайте конфиг — название придумаем сами\n\n"
-        "<b>Как подключить:</b>\n"
-        "• Windows/macOS/Linux: WireGuard клиент\n"
-        "• Android/iOS: AmneziaWG или WireGuard приложение\n"
-        "• Импортируйте .conf файл и подключитесь\n\n"
-        "<b>Оплата:</b>\n"
-        "💳 Донатом — дни добавляются к услуге\n"
-        "✅ Безлимитный трафик"
+        "🔐 <b>NuxGuard (AmneziaWG)</b>\n\n"
+        "<b>1. Создайте конфиг</b>\n"
+        "/menu → «🔐 NuxGuard» → «➕ Создать новый конфиг». Название придумаем "
+        "сами, файл скачивается кнопкой «📥 Скачать конфиг» в карточке конфига.\n\n"
+        "<b>2. Установите клиент</b>\n"
+        "NuxGuard — это AmneziaWG (WireGuard с маскировкой), поэтому обычный "
+        "WireGuard-клиент не подойдёт: параметры Jc/S1/H1 он игнорирует и "
+        "соединение не поднимется.\n"
+        "• Windows/macOS/Linux: AmneziaVPN\n"
+        "• Android: AmneziaVPN или приложение AmneziaWG\n"
+        "• iOS: AmneziaVPN из App Store\n\n"
+        "<b>3. Импортируйте .conf</b>\n"
+        "AmneziaVPN → «+» → «Импорт из файла» → выберите скачанный .conf → "
+        "подключитесь.\n\n"
+        "<b>4. Российские сайты — напрямую</b>\n"
+        "В настройках подключения включите раздельное туннелирование "
+        "(split tunneling) и вынесите из туннеля банки, госуслуги и другие "
+        "российские сервисы. Подробности — в разделе «🧭 Советы».\n\n"
+        "<b>Ссылки:</b>\n"
+        "<a href=\"https://amnezia.org\">amnezia.org</a> — приложение и "
+        "документация"
+    )
+    await show_screen(callback, text, get_back_kb("instructions"))
+    await callback.answer()
+
+
+@router.callback_query(lambda c: c.data == "help_tips")
+async def help_tips(callback: CallbackQuery):
+    if not isinstance(callback.message, Message):
+        await callback.answer()
+        return
+    text = (
+        "🧭 <b>Что важно знать</b>\n\n"
+        "<b>Российские сервисы</b>\n"
+        "Банки, госуслуги, налоговая, операторы и маркетплейсы видят "
+        "иностранный IP: доступ могут ограничить или потребовать "
+        "подтверждение. Не ходите в них через VPN — либо выключите его на "
+        "время, либо настройте раздельное туннелирование, чтобы их трафик "
+        "шёл напрямую.\n\n"
+        "<b>Как настроить раздельное туннелирование</b>\n"
+        "• AmneziaVPN: откройте подключение → «Split tunneling» и отметьте "
+        "сайты и приложения, которые должны работать без VPN.\n"
+        "• Hiddify: «Настройки» → «Раздельное туннелирование» / правила "
+        "маршрутизации: домены и приложения из списка идут напрямую.\n"
+        "• v2rayN / v2rayNG / NekoBox: «Правила маршрутизации» — добавьте "
+        "<code>.ru</code>, <code>.рф</code>, <code>geoip:ru</code> и "
+        "домашнюю сеть в direct (bypass), остальное — proxy.\n\n"
+        "<b>Чего лучше не делать</b>\n"
+        "• Не используйте официальный WireGuard-клиент с NuxGuard — он не "
+        "понимает маскировку AmneziaWG.\n"
+        "• Не берите бесплатные VPN, «ускорители» и расширения браузера: они "
+        "часто собирают трафик.\n"
+        "• Не качайте клиенты со сторонних сайтов и из APK-сборок — только "
+        "официальные сторы, GitHub и сайты разработчиков.\n"
+        "• Не публикуйте ссылку подписки и не передавайте .conf: это доступ к "
+        "вашему трафику. Один конфиг — одно устройство.\n\n"
+        "<b>Ссылки</b>\n"
+        "<a href=\"https://amnezia.org\">amnezia.org</a>, "
+        "<a href=\"https://hiddify.com\">hiddify.com</a>, "
+        "<a href=\"https://github.com/2dust/v2rayNG\">v2rayNG</a>, "
+        "<a href=\"https://github.com/2dust/v2rayN\">v2rayN</a>"
     )
     await show_screen(callback, text, get_back_kb("instructions"))
     await callback.answer()

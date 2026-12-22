@@ -1,3 +1,118 @@
+/* ========== ПАЛИТРА ========== */
+
+/*
+    Все цвета собраны в переменные: тёмная тема — тот же набор токенов с другими
+    значениями, а не второй набор правил. Атрибут `data-theme` на <html> ставит
+    `static/theme.js` (явный выбор пользователя или системная настройка), поэтому
+    селекторы ниже работают и для лендинга, и для кабинета, и для админки.
+*/
+:root {
+    color-scheme: light;
+
+    /* Акцент: текст, ссылки, рамки */
+    --accent: #1a73e8;
+    /* Заливка под белый текст (кнопки, бейджи) */
+    --accent-solid: #1a73e8;
+    --accent-contrast: #ffffff;
+    --accent-soft: #e8f0fe;
+    --accent-tint: #f0f4ff;
+    --accent-ring: rgba(26, 115, 232, 0.1);
+    --accent-gradient: linear-gradient(135deg, #1a73e8 0%, #667eea 100%);
+    --hero-gradient: linear-gradient(135deg, #1a73e8 0%, #667eea 50%, #764ba2 100%);
+    --telegram-gradient: linear-gradient(135deg, #0088cc 0%, #00a8e6 100%);
+
+    /* Статусы */
+    --success-bg: #10b981;
+    --success-bg-hover: #059669;
+    --success-text: #10b981;
+    --danger-bg: #ef4444;
+    --danger-bg-hover: #dc2626;
+    --danger-contrast: #ffffff;
+    --danger-text: #dc2626;
+    --danger-soft: #fee2e2;
+    --warning-border: #f59e0b;
+    --warning-soft: #fffbeb;
+
+    /* Поверхности */
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-muted: #f8fafc;
+    --surface-sunken: #f1f5f9;
+    --input-bg: #ffffff;
+
+    /* Текст */
+    --text: #333333;
+    --text-strong: #1e293b;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+
+    /* Рамки, затемнения и тени */
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --overlay: rgba(0, 0, 0, 0.5);
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.05);
+    --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.08);
+    --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.12);
+    --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.3);
+    --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.1);
+    --shadow-accent: 0 10px 30px rgba(26, 115, 232, 0.1);
+    --shadow-accent-sm: 0 4px 12px rgba(26, 115, 232, 0.1);
+    --shadow-accent-btn: 0 5px 20px rgba(26, 115, 232, 0.4);
+    --shadow-telegram: 0 5px 20px rgba(0, 136, 204, 0.4);
+}
+
+/* Тёмная тема: accent светлее (текст на тёмном), поверхности — глухие тёмно-синие */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --accent: #79b0ff;
+    --accent-solid: #2f7ae5;
+    --accent-contrast: #ffffff;
+    --accent-soft: rgba(79, 141, 255, 0.18);
+    --accent-tint: rgba(79, 141, 255, 0.14);
+    --accent-ring: rgba(121, 176, 255, 0.25);
+    --accent-gradient: linear-gradient(135deg, #2f7ae5 0%, #5b63d8 100%);
+    --hero-gradient: linear-gradient(135deg, #79b0ff 0%, #9ba8ff 50%, #c3a4ff 100%);
+    --telegram-gradient: linear-gradient(135deg, #0a7db8 0%, #0b93c9 100%);
+
+    --success-bg: #059669;
+    --success-bg-hover: #047857;
+    --success-text: #34d399;
+    --danger-bg: #dc2626;
+    --danger-bg-hover: #b91c1c;
+    --danger-contrast: #ffffff;
+    --danger-text: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.15);
+    --warning-border: #d97706;
+    --warning-soft: rgba(245, 158, 11, 0.15);
+
+    --bg: #0b1120;
+    --surface: #131c31;
+    --surface-muted: #17223a;
+    --surface-sunken: #1b2740;
+    --input-bg: #0f1930;
+
+    --text: #dbe4f3;
+    --text-strong: #f1f5fb;
+    --text-secondary: #bcc9df;
+    --text-muted: #93a4c0;
+
+    --border: #26344e;
+    --border-strong: #3a4c6d;
+    --overlay: rgba(2, 6, 18, 0.72);
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.45);
+    --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.5);
+    --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.6);
+    --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --shadow-accent: 0 10px 30px rgba(121, 176, 255, 0.12);
+    --shadow-accent-sm: 0 4px 12px rgba(121, 176, 255, 0.12);
+    --shadow-accent-btn: 0 5px 20px rgba(47, 122, 229, 0.45);
+    --shadow-telegram: 0 5px 20px rgba(10, 125, 184, 0.45);
+}
+
 /* ========== БАЗОВЫЕ СТИЛИ ========== */
 * {
     margin: 0;
@@ -8,16 +123,20 @@
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     line-height: 1.6;
-    color: #333;
-    background: #f8fafc;
+    color: var(--text);
+    background: var(--bg);
+}
+
+a {
+    color: var(--accent);
 }
 
 /* ========== ЛЕНДИНГ ========== */
 
 /* Навигация */
 .navbar {
-    background: white;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
     position: sticky;
     top: 0;
     z-index: 100;
@@ -35,11 +154,12 @@ body {
 .nav-brand {
     font-size: 1.5rem;
     font-weight: 700;
-    color: #1a73e8;
+    color: var(--accent);
 }
 
 .nav-buttons {
     display: flex;
+    align-items: center;
     gap: 1rem;
 }
 
@@ -59,7 +179,7 @@ body {
     font-size: 3.5rem;
     font-weight: 800;
     line-height: 1.2;
-    background: linear-gradient(135deg, #1a73e8 0%, #667eea 50%, #764ba2 100%);
+    background: var(--hero-gradient);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -68,7 +188,7 @@ body {
 
 .hero-subtitle {
     font-size: 1.25rem;
-    color: #64748b;
+    color: var(--text-muted);
     margin-bottom: 2rem;
     line-height: 1.8;
 }
@@ -90,10 +210,10 @@ body {
 
 .floating-card {
     position: absolute;
-    background: white;
+    background: var(--surface);
     padding: 1.5rem 2rem;
     border-radius: 16px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-float);
     font-weight: 600;
     font-size: 1.1rem;
     animation: float 3s ease-in-out infinite;
@@ -131,7 +251,7 @@ body {
     max-width: 1200px;
     margin: 0 auto;
     padding: 4rem 2rem;
-    background: white;
+    background: var(--surface);
 }
 
 .section-title {
@@ -139,7 +259,7 @@ body {
     font-size: 2.5rem;
     font-weight: 700;
     margin-bottom: 3rem;
-    color: #1e293b;
+    color: var(--text-strong);
 }
 
 .features-grid {
@@ -149,7 +269,7 @@ body {
 }
 
 .feature-card {
-    background: #f8fafc;
+    background: var(--surface-muted);
     padding: 2rem;
     border-radius: 16px;
     transition: all 0.3s ease;
@@ -157,8 +277,8 @@ body {
 }
 
 .feature-card:hover {
-    border-color: #1a73e8;
-    box-shadow: 0 10px 30px rgba(26, 115, 232, 0.1);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-accent);
     transform: translateY(-5px);
 }
 
@@ -171,11 +291,11 @@ body {
     font-size: 1.25rem;
     font-weight: 600;
     margin-bottom: 0.5rem;
-    color: #1e293b;
+    color: var(--text-strong);
 }
 
 .feature-card p {
-    color: #64748b;
+    color: var(--text-muted);
     line-height: 1.6;
 }
 
@@ -195,21 +315,21 @@ body {
 }
 
 .pricing-card {
-    background: white;
+    background: var(--surface);
     padding: 2.5rem;
     border-radius: 20px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-md);
     position: relative;
     transition: all 0.3s ease;
 }
 
 .pricing-card:hover {
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-lg);
     transform: translateY(-5px);
 }
 
 .pricing-card.featured {
-    border: 3px solid #1a73e8;
+    border: 3px solid var(--accent);
 }
 
 .pricing-badge {
@@ -217,8 +337,8 @@ body {
     top: -12px;
     left: 50%;
     transform: translateX(-50%);
-    background: #1a73e8;
-    color: white;
+    background: var(--accent-solid);
+    color: var(--accent-contrast);
     padding: 0.25rem 1rem;
     border-radius: 20px;
     font-size: 0.85rem;
@@ -234,18 +354,18 @@ body {
 .price {
     font-size: 2.5rem;
     font-weight: 800;
-    color: #1a73e8;
+    color: var(--accent);
     margin-bottom: 1.5rem;
 }
 
 .price span {
     font-size: 1rem;
     font-weight: 400;
-    color: #64748b;
+    color: var(--text-muted);
 }
 
 .price.free {
-    color: #10b981;
+    color: var(--success-text);
 }
 
 .pricing-features {
@@ -255,15 +375,15 @@ body {
 
 .pricing-features li {
     padding: 0.5rem 0;
-    color: #475569;
+    color: var(--text-secondary);
 }
 
 /* Футер */
 .footer {
     text-align: center;
     padding: 2rem;
-    background: white;
-    color: #64748b;
+    background: var(--surface);
+    color: var(--text-muted);
     margin-top: 4rem;
 }
 
@@ -282,34 +402,34 @@ button, .btn-primary, .btn-secondary, .btn-outline {
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #1a73e8 0%, #667eea 100%);
-    color: white;
+    background: var(--accent-gradient);
+    color: var(--accent-contrast);
     border: none;
 }
 
 .btn-primary:hover {
-    box-shadow: 0 5px 20px rgba(26, 115, 232, 0.4);
+    box-shadow: var(--shadow-accent-btn);
     transform: translateY(-2px);
 }
 
 .btn-secondary {
-    background: white;
-    color: #1a73e8;
-    border: 2px solid #1a73e8;
+    background: var(--surface);
+    color: var(--accent);
+    border: 2px solid var(--accent);
 }
 
 .btn-secondary:hover {
-    background: #f0f4ff;
+    background: var(--accent-tint);
 }
 
 .btn-outline {
     background: transparent;
-    color: #1a73e8;
-    border: 2px solid #1a73e8;
+    color: var(--accent);
+    border: 2px solid var(--accent);
 }
 
 .btn-outline:hover {
-    background: #f0f4ff;
+    background: var(--accent-tint);
 }
 
 .btn-large {
@@ -324,9 +444,9 @@ button, .btn-primary, .btn-secondary, .btn-outline {
 .btn-small {
     padding: 0.5rem 1rem;
     font-size: 0.9rem;
-    background: white;
-    color: #1a73e8;
-    border: 2px solid #1a73e8;
+    background: var(--surface);
+    color: var(--accent);
+    border: 2px solid var(--accent);
 }
 
 button:disabled, .btn-primary:disabled {
@@ -366,7 +486,7 @@ button[data-loading="true"]::after {
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(0, 0, 0, 0.5);
+    background: var(--overlay);
     backdrop-filter: blur(4px);
     z-index: 1000;
     animation: fadeIn 0.3s ease;
@@ -384,7 +504,7 @@ button[data-loading="true"]::after {
 }
 
 .modal-content {
-    background: white;
+    background: var(--surface);
     padding: 2rem;
     border-radius: 20px;
     max-width: 450px;
@@ -393,7 +513,7 @@ button[data-loading="true"]::after {
     overflow-y: auto;
     position: relative;
     animation: slideUp 0.3s ease;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--shadow-xl);
 }
 
 @keyframes slideUp {
@@ -413,7 +533,7 @@ button[data-loading="true"]::after {
     right: 1rem;
     font-size: 1.5rem;
     cursor: pointer;
-    color: #64748b;
+    color: var(--text-muted);
     width: 40px;
     height: 40px;
     display: flex;
@@ -424,8 +544,8 @@ button[data-loading="true"]::after {
 }
 
 .modal-close:hover {
-    background: #f1f5f9;
-    color: #1e293b;
+    background: var(--surface-sunken);
+    color: var(--text-strong);
 }
 
 /* ========== ФОРМЫ ========== */
@@ -438,7 +558,7 @@ button[data-loading="true"]::after {
     font-weight: 700;
     margin-bottom: 1.5rem;
     text-align: center;
-    color: #1e293b;
+    color: var(--text-strong);
 }
 
 input {
@@ -447,26 +567,34 @@ input {
     padding: 0.875rem 1rem;
     margin: 0.5rem 0 1rem;
     border-radius: 12px;
-    border: 2px solid #e2e8f0;
+    border: 2px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
     font-size: 1rem;
+    font-family: inherit;
     transition: all 0.2s ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--text-muted);
 }
 
 input:focus {
     outline: none;
-    border-color: #1a73e8;
-    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 /* Код приглашения из ссылки: виден, но не редактируется */
 input[readonly] {
-    background: #f1f5f9;
-    color: #64748b;
+    background: var(--surface-sunken);
+    color: var(--text-muted);
     cursor: not-allowed;
 }
 
 input[readonly]:focus {
-    border-color: #e2e8f0;
+    border-color: var(--border);
     box-shadow: none;
 }
 
@@ -474,7 +602,7 @@ label {
     display: block;
     margin-top: 0.5rem;
     font-weight: 500;
-    color: #1e293b;
+    color: var(--text-strong);
 }
 
 select {
@@ -483,28 +611,29 @@ select {
     padding: 0.875rem 1rem;
     margin: 0.5rem 0 1rem;
     border-radius: 12px;
-    border: 2px solid #e2e8f0;
+    border: 2px solid var(--border);
     font-size: 1rem;
     font-family: inherit;
-    background: white;
+    background: var(--input-bg);
+    color: var(--text);
     cursor: pointer;
     transition: all 0.2s ease;
 }
 
 select:focus {
     outline: none;
-    border-color: #1a73e8;
-    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .form-footer {
     text-align: center;
     margin-top: 1.5rem;
-    color: #64748b;
+    color: var(--text-muted);
 }
 
 .form-footer a {
-    color: #1a73e8;
+    color: var(--accent);
     text-decoration: none;
     font-weight: 500;
 }
@@ -517,10 +646,10 @@ select:focus {
 .container {
     max-width: 1000px;
     margin: 2rem auto;
-    background: white;
+    background: var(--surface);
     border-radius: 20px;
     padding: 2rem;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-md);
 }
 
 /* ========== HEADER ПРИЛОЖЕНИЯ ========== */
@@ -536,7 +665,7 @@ select:focus {
 .header span {
     font-size: 1.1rem;
     font-weight: 500;
-    color: #1e293b;
+    color: var(--text-strong);
 }
 
 .header-buttons {
@@ -548,19 +677,20 @@ select:focus {
 
 .connect-code {
     display: block;
-    background: #f1f5f9;
+    background: var(--surface-sunken);
+    color: var(--text-strong);
     padding: 1rem;
     border-radius: 12px;
     font-size: 1.25rem;
     text-align: center;
     margin: 1rem 0;
-    border: 2px dashed #1a73e8;
+    border: 2px dashed var(--accent);
     user-select: all;
 }
 
 .telegram-bot-link {
     display: block;
-    background: linear-gradient(135deg, #0088cc 0%, #00a8e6 100%);
+    background: var(--telegram-gradient);
     color: white;
     text-align: center;
     padding: 0.75rem 1rem;
@@ -572,21 +702,21 @@ select:focus {
 }
 
 .telegram-bot-link:hover {
-    box-shadow: 0 5px 20px rgba(0, 136, 204, 0.4);
+    box-shadow: var(--shadow-telegram);
     transform: translateY(-2px);
     text-decoration: none;
     color: white;
 }
 
 .hint {
-    color: #64748b;
+    color: var(--text-muted);
     font-size: 0.9rem;
     margin-top: 0.5rem;
 }
 
 /* ========== СЕРВИСЫ ========== */
 h1, h2, h3 {
-    color: #1e293b;
+    color: var(--text-strong);
     margin-bottom: 1rem;
 }
 
@@ -600,8 +730,8 @@ h3 {
 }
 
 .service, .wg-service {
-    background: #f8fafc;
-    border-left: 4px solid #1a73e8;
+    background: var(--surface-muted);
+    border-left: 4px solid var(--accent);
     padding: 1rem 1.25rem;
     margin: 1rem 0;
     border-radius: 12px;
@@ -609,17 +739,17 @@ h3 {
 }
 
 .service:hover, .wg-service:hover {
-    box-shadow: 0 4px 12px rgba(26, 115, 232, 0.1);
+    box-shadow: var(--shadow-accent-sm);
 }
 
 .days {
     font-weight: 700;
-    color: #10b981;
+    color: var(--success-text);
 }
 
 .error {
-    color: #dc2626;
-    background: #fee2e2;
+    color: var(--danger-text);
+    background: var(--danger-soft);
     padding: 0.75rem 1rem;
     border-radius: 8px;
     margin-top: 1rem;
@@ -633,34 +763,35 @@ h3 {
 hr {
     margin: 2rem 0;
     border: none;
-    border-top: 2px solid #e2e8f0;
+    border-top: 2px solid var(--border);
 }
 
 /* ========== КНОПКИ ВНУТРИ СЕРВИСОВ ========== */
 button.small {
-    background: #10b981;
+    background: var(--success-bg);
     margin-top: 0.75rem;
     padding: 0.5rem 1rem;
     font-size: 0.85rem;
 }
 
 button.small:hover {
-    background: #059669;
+    background: var(--success-bg-hover);
 }
 
 #logoutBtn {
-    background: #ef4444;
-    color: white;
+    background: var(--danger-bg);
+    color: var(--danger-contrast);
     border: none;
 }
 
 #logoutBtn:hover {
-    background: #dc2626;
+    background: var(--danger-bg-hover);
 }
 
 /* ========== КОД ========== */
 code {
-    background: #f1f5f9;
+    background: var(--surface-sunken);
+    color: var(--text-strong);
     padding: 0.2rem 0.5rem;
     border-radius: 6px;
     font-family: 'Courier New', monospace;
@@ -684,7 +815,7 @@ code {
     font-size: 2.5rem;
     font-weight: 700;
     margin-bottom: 3rem;
-    color: #1e293b;
+    color: var(--text-strong);
 }
 
 .instructions-grid {
@@ -694,15 +825,15 @@ code {
 }
 
 .instruction-card {
-    background: white;
+    background: var(--surface);
     border-radius: 20px;
     padding: 2rem;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-md);
     transition: all 0.3s ease;
 }
 
 .instruction-card:hover {
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-lg);
     transform: translateY(-5px);
 }
 
@@ -712,7 +843,7 @@ code {
     gap: 1rem;
     margin-bottom: 1.5rem;
     padding-bottom: 1rem;
-    border-bottom: 2px solid #e2e8f0;
+    border-bottom: 2px solid var(--border);
 }
 
 .instruction-icon {
@@ -722,14 +853,14 @@ code {
 .instruction-header h2 {
     font-size: 1.75rem;
     font-weight: 700;
-    color: #1e293b;
+    color: var(--text-strong);
     margin: 0;
 }
 
 .instruction-content h3 {
     font-size: 1.25rem;
     font-weight: 600;
-    color: #1a73e8;
+    color: var(--accent);
     margin-top: 1.5rem;
     margin-bottom: 0.75rem;
 }
@@ -737,19 +868,19 @@ code {
 .instruction-content h4 {
     font-size: 1.1rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--text-secondary);
     margin-top: 1rem;
     margin-bottom: 0.5rem;
 }
 
 .instruction-content p {
-    color: #475569;
+    color: var(--text-secondary);
     line-height: 1.8;
     margin-bottom: 1rem;
 }
 
 .instruction-content ol {
-    color: #475569;
+    color: var(--text-secondary);
     line-height: 2;
     padding-left: 1.5rem;
     margin-bottom: 1rem;
@@ -763,11 +894,11 @@ code {
 
 .instruction-content ul li {
     padding: 0.5rem 0;
-    color: #475569;
+    color: var(--text-secondary);
 }
 
 .instruction-content a {
-    color: #1a73e8;
+    color: var(--accent);
     text-decoration: none;
     font-weight: 500;
 }
@@ -777,11 +908,11 @@ code {
 }
 
 .instruction-content code {
-    background: #f1f5f9;
+    background: var(--surface-sunken);
     padding: 0.2rem 0.5rem;
     border-radius: 6px;
     font-size: 0.9rem;
-    color: #1a73e8;
+    color: var(--accent);
 }
 
 /* ========== МОДАЛЬНОЕ ОКНО ИНСТРУКЦИЙ ========== */
@@ -793,17 +924,24 @@ code {
 .instructions-container h2 {
     font-size: 2rem;
     font-weight: 700;
-    color: #1e293b;
+    color: var(--text-strong);
     margin-bottom: 1.5rem;
     text-align: center;
 }
 
 .instructions-tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     margin-bottom: 2rem;
-    border-bottom: 2px solid #e2e8f0;
+    border-bottom: 2px solid var(--border);
     padding-bottom: 0;
+}
+
+/* Вкладок может быть четыре: на узком экране они переносятся строками */
+.instructions-tabs .tab-btn {
+    flex: 1 1 140px;
+    white-space: nowrap;
 }
 
 .tab-btn {
@@ -815,20 +953,20 @@ code {
     cursor: pointer;
     font-size: 0.95rem;
     font-weight: 500;
-    color: #64748b;
+    color: var(--text-muted);
     transition: all 0.2s ease;
     border-radius: 0;
 }
 
 .tab-btn:hover {
-    color: #1a73e8;
-    background: #f8fafc;
+    color: var(--accent);
+    background: var(--surface-muted);
     transform: none;
 }
 
 .tab-btn.active {
-    color: #1a73e8;
-    border-bottom-color: #1a73e8;
+    color: var(--accent);
+    border-bottom-color: var(--accent);
     background: transparent;
 }
 
@@ -843,14 +981,14 @@ code {
 .instruction-tab h3 {
     font-size: 1.5rem;
     font-weight: 700;
-    color: #1e293b;
+    color: var(--text-strong);
     margin-bottom: 1.5rem;
 }
 
 .instruction-tab h4 {
     font-size: 1.15rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--text-secondary);
     margin-top: 1.5rem;
     margin-bottom: 0.75rem;
 }
@@ -867,7 +1005,7 @@ code {
 }
 
 .step-number {
-    background: linear-gradient(135deg, #1a73e8 0%, #667eea 100%);
+    background: var(--accent-gradient);
     color: white;
     width: 32px;
     height: 32px;
@@ -881,7 +1019,7 @@ code {
 }
 
 .step-text {
-    color: #475569;
+    color: var(--text-secondary);
     line-height: 1.6;
     padding-top: 0.3rem;
 }
@@ -894,28 +1032,28 @@ code {
 
 .instruction-list li {
     padding: 0.5rem 0 0.5rem 1.5rem;
-    color: #475569;
+    color: var(--text-secondary);
     position: relative;
 }
 
 .instruction-list li:before {
     content: '•';
-    color: #1a73e8;
+    color: var(--accent);
     font-weight: bold;
     position: absolute;
     left: 0;
 }
 
 .instruction-note {
-    background: #f8fafc;
-    border-left: 4px solid #1a73e8;
+    background: var(--surface-muted);
+    border-left: 4px solid var(--accent);
     padding: 1.25rem;
     border-radius: 12px;
     margin-top: 2rem;
 }
 
 .instruction-note strong {
-    color: #1e293b;
+    color: var(--text-strong);
     display: block;
     margin-bottom: 0.75rem;
     font-size: 1.05rem;
@@ -929,7 +1067,7 @@ code {
 
 .instruction-note ul li {
     padding: 0.4rem 0;
-    color: #475569;
+    color: var(--text-secondary);
 }
 
 /* ========== АДАПТИВНОСТЬ ========== */
@@ -1026,4 +1164,44 @@ code {
     .btn-small {
         width: auto;
     }
+}
+
+/* ========== ПЕРЕКЛЮЧАТЕЛЬ ТЕМЫ ========== */
+
+/*
+    Кнопка-иконка: тему показывает `::after`, поэтому JS не нужно обновлять её
+    при появлении новых кнопок (кабинет вставляется позже загрузки). Правила
+    стоят после медиа-запросов, чтобы перебить `button { width: 100% }` на
+    мобильных.
+*/
+button.theme-toggle {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    background: var(--surface);
+    color: var(--text-strong);
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+button.theme-toggle:hover {
+    border-color: var(--accent);
+    background: var(--accent-tint);
+}
+
+/* Светлая тема: кнопка предлагает тёмную */
+button.theme-toggle::after {
+    content: '🌙';
+}
+
+:root[data-theme="dark"] button.theme-toggle::after {
+    content: '☀️';
 }

@@ -49,14 +49,49 @@ _PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__ — Nux</title>
+<!-- Тему ставим до отрисовки: страница самостоятельная, без style.css -->
+<script src="/static/theme.js?v=1"></script>
 <style>
+    /* Токены те же, что в style.css: тёмная тема — другие значения */
+    :root {
+        color-scheme: light;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-sunken: #f1f5f9;
+        --text: #333333;
+        --text-strong: #0f172a;
+        --text-secondary: #334155;
+        --text-muted: #475569;
+        --accent: #1a73e8;
+        --accent-solid: #1a73e8;
+        --accent-contrast: #ffffff;
+        --accent-soft: #e8f0fe;
+        --shadow-card: 0 10px 40px rgba(15, 23, 42, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #0b1120;
+        --surface: #131c31;
+        --surface-sunken: #1b2740;
+        --text: #dbe4f3;
+        --text-strong: #f1f5fb;
+        --text-secondary: #bcc9df;
+        --text-muted: #93a4c0;
+        --accent: #79b0ff;
+        --accent-solid: #2f7ae5;
+        --accent-contrast: #ffffff;
+        --accent-soft: rgba(79, 141, 255, 0.18);
+        --shadow-card: 0 10px 40px rgba(0, 0, 0, 0.5);
+    }
+
     * { box-sizing: border-box; }
     body {
         margin: 0;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
         line-height: 1.6;
-        color: #333;
-        background: #f8fafc;
+        color: var(--text);
+        background: var(--bg);
         min-height: 100vh;
         display: flex;
         align-items: center;
@@ -64,9 +99,9 @@ _PAGE = """<!DOCTYPE html>
         padding: 1.5rem;
     }
     .card {
-        background: white;
+        background: var(--surface);
         border-radius: 16px;
-        box-shadow: 0 10px 40px rgba(15, 23, 42, 0.08);
+        box-shadow: var(--shadow-card);
         padding: 2.5rem 2rem;
         width: 100%;
         max-width: 460px;
@@ -79,20 +114,20 @@ _PAGE = """<!DOCTYPE html>
         width: 88px;
         height: 88px;
         border-radius: 50%;
-        background: #e8f0fe;
+        background: var(--accent-soft);
         font-size: 2.75rem;
         margin-bottom: 1rem;
     }
-    h1 { font-size: 1.35rem; margin: 0 0 0.75rem; }
-    p { margin: 0 0 1rem; color: #475569; }
+    h1 { font-size: 1.35rem; margin: 0 0 0.75rem; color: var(--text-strong); }
+    p { margin: 0 0 1rem; color: var(--text-muted); }
     .detail {
         text-align: left;
-        background: #f1f5f9;
+        background: var(--surface-sunken);
         border-radius: 10px;
         padding: 0.75rem 1rem;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 0.8rem;
-        color: #334155;
+        color: var(--text-secondary);
         white-space: pre-wrap;
         word-break: break-word;
         margin: 0 0 1rem;
@@ -107,8 +142,8 @@ _PAGE = """<!DOCTYPE html>
         font-size: 0.95rem;
         font-weight: 600;
         font-family: inherit;
-        background: #1a73e8;
-        color: white;
+        background: var(--accent-solid);
+        color: var(--accent-contrast);
         text-decoration: none;
     }
 </style>

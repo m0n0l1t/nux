@@ -93,12 +93,12 @@
         обрывается на закрывающем теге, встреченном в CSS-комментарии.
     */
     const CABINET_STYLES = `
-        /* Форма оплаты повторяет вид карточек ниже: белая, с мягкой тенью */
+        /* Форма оплаты повторяет вид карточек ниже: та же поверхность и тень */
         .pay-form {
-            background: white;
-            border: 1px solid #e2e8f0;
+            background: var(--surface);
+            border: 1px solid var(--border);
             border-radius: 16px;
-            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+            box-shadow: var(--shadow-card);
             padding: 1.25rem 1.5rem;
             margin: 1rem 0;
         }
@@ -119,7 +119,7 @@
             margin: 0;
             font-size: 0.85rem;
             font-weight: 600;
-            color: #475569;
+            color: var(--text-secondary);
         }
 
         /* Нативная стрелка заезжала под длинный текст — рисуем свою */
@@ -127,8 +127,8 @@
             margin: 0;
             padding: 0.7rem 2.6rem 0.7rem 0.9rem;
             border-radius: 12px;
-            border: 2px solid #e2e8f0;
-            background-color: white;
+            border: 2px solid var(--border);
+            background-color: var(--input-bg);
             background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='20'%20height='20'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%2364748b'%20stroke-width='2.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M6%209l6%206%206-6'/%3E%3C/svg%3E");
             background-repeat: no-repeat;
             background-position: right 0.9rem center;
@@ -137,7 +137,7 @@
             appearance: none;
             font-size: 0.95rem;
             font-weight: 500;
-            color: #0f172a;
+            color: var(--text-strong);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -146,12 +146,17 @@
         }
 
         .pay-field select:hover {
-            border-color: #cbd5e1;
+            border-color: var(--border-strong);
         }
 
         .pay-field select:focus {
-            border-color: #1a73e8;
-            box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.12);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-ring);
+        }
+
+        /* Стрелка в data-URI не знает про currentColor — в тёмной теме светлее */
+        :root[data-theme="dark"] .pay-field select {
+            background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='20'%20height='20'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23cbd5e1'%20stroke-width='2.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M6%209l6%206%206-6'/%3E%3C/svg%3E");
         }
 
         .pay-form > button {
@@ -160,11 +165,11 @@
         }
 
         .pay-card {
-            background: white;
-            border: 1px solid #e2e8f0;
-            border-left: 4px solid #1a73e8;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
             border-radius: 16px;
-            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+            box-shadow: var(--shadow-card);
             padding: 1.25rem;
             margin: 1rem 0;
         }
@@ -178,8 +183,8 @@
         }
 
         .pay-tag {
-            background: #e8f0fe;
-            color: #1a73e8;
+            background: var(--accent-soft);
+            color: var(--accent);
             border-radius: 999px;
             padding: 0.25rem 0.75rem;
             font-size: 0.8125rem;
@@ -196,7 +201,7 @@
             justify-content: space-between;
             gap: 1rem;
             padding: 0.4rem 0;
-            border-bottom: 1px dashed #e2e8f0;
+            border-bottom: 1px dashed var(--border);
         }
 
         .pay-summary > div:last-child {
@@ -204,14 +209,14 @@
         }
 
         .pay-summary dt {
-            color: #64748b;
+            color: var(--text-muted);
             font-size: 0.9rem;
         }
 
         .pay-summary dd {
             margin: 0;
             font-weight: 600;
-            color: #0f172a;
+            color: var(--text-strong);
             text-align: right;
         }
 
@@ -240,12 +245,12 @@
         }
 
         .notice-card {
-            background: white;
-            border: 1px solid #e2e8f0;
-            border-left: 4px solid #1a73e8;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
             border-radius: 12px;
             padding: 1rem 1.25rem;
-            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+            box-shadow: var(--shadow-card);
         }
 
         .notice-head {
@@ -262,7 +267,7 @@
         }
 
         .notice-date {
-            color: #64748b;
+            color: var(--text-muted);
             font-size: 0.8rem;
         }
     `;
@@ -931,16 +936,14 @@
         document.querySelectorAll('.instruction-tab').forEach(tab => {
             tab.classList.remove('active');
         });
+        // Активную кнопку ищем по data-tab: список вкладок может меняться,
+        // и жёсткие индексы легко рассинхронизировать с разметкой.
         document.querySelectorAll('.instructions-tabs .tab-btn').forEach(btn => {
-            btn.classList.remove('active');
+            btn.classList.toggle('active', btn.dataset.tab === tabName);
         });
 
         const tab = document.getElementById(`instruction-${tabName}`);
         if (tab) tab.classList.add('active');
-
-        const buttons = document.querySelectorAll('.instructions-tabs .tab-btn');
-        const tabIndex = { guard: 0, payment: 1 }[tabName];
-        if (buttons[tabIndex]) buttons[tabIndex].classList.add('active');
     }
 
     // ========== Обработчики ==========

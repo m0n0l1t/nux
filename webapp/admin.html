@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NuxClub — админка</title>
-    <link rel="stylesheet" href="/static/style.css?v=5">
+    <!-- Тему ставим до отрисовки, иначе страница мигнёт светлым фоном -->
+    <script src="/static/theme.js?v=1"></script>
+    <link rel="stylesheet" href="/static/style.css?v=6">
     <!-- Стили админки вшиваются сервером: отдельный /static/admin.css
          позволил бы прочитать их без админского ключа. -->
     <style>
@@ -17,6 +19,8 @@
     <div class="header">
         <span>🛠 Админка NuxClub</span>
         <div class="header-buttons">
+            <button class="theme-toggle" type="button" data-theme-toggle
+                    aria-label="Переключить тёмную тему" title="Светлая и тёмная тема"></button>
             <button id="refreshBtn" class="btn-small hidden">🔄 Обновить</button>
             <button id="logoutBtn" class="hidden">Выйти</button>
         </div>
