@@ -129,6 +129,17 @@ async def test_cabinet_marks_db_admin(client, fake_user):
 
     assert response.status_code == 200
     assert response.json()["is_admin"] is True
+    # Кнопку раскрывает сервер, чтобы её вид не зависел от кэша landing.js
+    html = response.json()["html"]
+    assert 'id="adminPanelBtn" class="btn-small"' in html
+    assert 'id="adminPanelBtn" class="btn-small hidden"' not in html
+
+
+async def test_cabinet_hides_admin_button_for_regular_user(client):
+    """Обычному пользователю кнопка админки остаётся скрытой."""
+    data = (await client.get("/app")).json()
+
+    assert 'id="adminPanelBtn" class="btn-small hidden"' in data["html"]
 
 
 async def test_bot_config(client: AsyncClient):

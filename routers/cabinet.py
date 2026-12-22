@@ -33,9 +33,20 @@ async def get_cabinet(
     # Содержимое кабинета не должно оседать в кешах и истории
     response.headers["Cache-Control"] = "no-store"
 
+    is_admin = is_site_admin(current_user)
+
+    # Кнопку «⚙️ Админка» раскрываем на сервере: так её вид не зависит от
+    # того, какая версия `landing.js` (там тоже есть переключение) осела
+    # в кеше браузера.
+    if is_admin:
+        html = html.replace(
+            'id="adminPanelBtn" class="btn-small hidden"',
+            'id="adminPanelBtn" class="btn-small"',
+        )
+
     return CabinetBundleResponse(
         html=html,
         js=js,
         username=current_user.username or "",
-        is_admin=is_site_admin(current_user),
+        is_admin=is_admin,
     )
