@@ -320,6 +320,7 @@ function renderUsers(users) {
         String(user.id),
         user.username || '—',
         user.telegram_id ? String(user.telegram_id) : '—',
+        user.is_admin ? '✅ админ' : '—',
         `${user.services_active} / ${user.services_total}`,
         user.invite_code_used || '—',
         formatDate(user.created_at),
@@ -327,7 +328,10 @@ function renderUsers(users) {
 
     $('usersWrap').replaceChildren(
         makeTable(
-            ['ID', 'Логин', 'Telegram', 'Услуги (активн./всего)', 'Инвайт', 'Создан'],
+            [
+                'ID', 'Логин', 'Telegram', 'Админ',
+                'Услуги (активн./всего)', 'Инвайт', 'Создан',
+            ],
             rows,
             'Ничего не найдено',
         ),

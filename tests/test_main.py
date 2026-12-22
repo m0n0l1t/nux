@@ -121,6 +121,16 @@ async def test_cabinet_marks_telegram_admin(client, telegram_admin):
     assert response.json()["is_admin"] is True
 
 
+async def test_cabinet_marks_db_admin(client, fake_user):
+    """Явный флаг users.is_admin делает админом без привязки Telegram."""
+    fake_user.is_admin = True
+
+    response = await client.get("/app")
+
+    assert response.status_code == 200
+    assert response.json()["is_admin"] is True
+
+
 async def test_bot_config(client: AsyncClient):
     response = await client.get("/config/bot")
 

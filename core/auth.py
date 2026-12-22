@@ -51,10 +51,15 @@ async def get_current_user(
 def is_site_admin(user: User | None) -> bool:
     """Админ ли пользователь на сайте.
 
-    Отдельного админского аккаунта нет: права даёт та же привязка Telegram,
-    по которой работает админка в боте (`ADMIN_TG`).
+    Права даёт либо явный флаг `users.is_admin` в БД, либо привязка Telegram
+    к `ADMIN_TG` — та же, по которой работает админка в боте.
     """
-    return bool(user) and is_admin_telegram_id(user.telegram_id)
+    if not user:
+        return False
+    # `getattr`: у тестовых заглушек флага может не быть
+    return bool(getattr(user, "is_admin", False)) or is_admin_telegram_id(
+        user.telegram_id
+    )
 
 
 async def get_admin_user(

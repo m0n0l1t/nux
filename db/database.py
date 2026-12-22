@@ -250,3 +250,25 @@ async def ensure_invites_table():
                 "ON invites (code)"
             )
         )
+
+
+async def ensure_users_admin_column():
+    """Добавляет `users.is_admin`, если колонки ещё нет.
+
+    Миграции лежат в `.gitignore`, а `create_all` не меняет существующие
+    таблицы, поэтому явный признак админа доращиваем на старте. Он нужен,
+    чтобы админа сайта можно было назначить прямо в БД без привязки Telegram.
+    """
+    if engine.dialect.name == "sqlite":
+        await _add_sqlite_column_if_missing(
+            "users", "is_admin", "BOOLEAN NOT NULL DEFAULT 0"
+        )
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "ALTER TABLE users "
+                "ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+        )

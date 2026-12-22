@@ -25,6 +25,9 @@ class User(Base):
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, nullable=True)
     telegram_registered: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Явный признак админа сайта: позволяет назначить админа прямо в БД,
+    # не привязывая его Telegram к ADMIN_TG.
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     invite_quota: Mapped[int] = mapped_column(Integer, default=5)
     balance_stars: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now())

@@ -18,6 +18,7 @@ from db.database import (
     ensure_donation_payments_table,
     ensure_expiry_notified_column,
     ensure_invites_table,
+    ensure_users_admin_column,
     init_db,
 )
 from db.init_servers import init_servers
@@ -143,6 +144,8 @@ async def lifespan(app: FastAPI):
     await ensure_donation_payment_donations_table()
     # Инвайты: без таблицы не работает регистрация по ссылке-приглашению
     await ensure_invites_table()
+    # Явный признак админа сайта: админа можно назначить прямо в БД
+    await ensure_users_admin_column()
 
     tasks: list[asyncio.Task] = []
     tg_bot = None

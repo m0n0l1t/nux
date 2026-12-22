@@ -269,6 +269,16 @@ async def test_admin_key_for_telegram_admin(client, telegram_admin):
     assert response.json()["key"] == os.environ["ADMIN_UUID"]
 
 
+async def test_admin_key_for_db_admin(client, fake_user):
+    """Явный флаг users.is_admin даёт ключ без привязки Telegram."""
+    fake_user.is_admin = True
+
+    response = await client.get("/admin/key")
+
+    assert response.status_code == 200
+    assert response.json()["key"] == os.environ["ADMIN_UUID"]
+
+
 async def test_admin_key_denied_for_regular_user(client):
     """Авторизованному не-админу ключ не отдаётся."""
     response = await client.get("/admin/key")
@@ -392,6 +402,7 @@ async def test_admin_users_with_service_counts(client, mocker, admin_headers):
             "username": "pistachio",
             "telegram_id": 123456,
             "is_active": True,
+            "is_admin": False,
             "balance_stars": 12.0,
             "invite_code_used": "invite-1",
             "created_at": "2025-01-02T03:04:05",

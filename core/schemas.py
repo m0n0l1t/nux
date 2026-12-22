@@ -196,6 +196,7 @@ class AdminUserItem(BaseModel):
     username: str | None
     telegram_id: int | None
     is_active: bool
+    is_admin: bool = False
     balance_stars: float
     invite_code_used: str | None
     created_at: datetime

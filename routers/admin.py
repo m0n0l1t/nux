@@ -165,6 +165,7 @@ async def admin_list_users(
                 username=user.username,
                 telegram_id=user.telegram_id,
                 is_active=user.is_active,
+                is_admin=getattr(user, "is_admin", False),
                 balance_stars=user.balance_stars,
                 invite_code_used=user.invite_code_used,
                 created_at=user.created_at,
