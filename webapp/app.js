@@ -394,6 +394,7 @@
     // Услуги для выбора: их уже грузят загрузчики NuxGuard и NuxVLESS,
     // поэтому отдельные запросы не нужны.
     let donationServices = { wireguard: [], remnawave: [] };
+    let donationPayments = [];
     let currentDonationIntent = null;
 
     const DONATION_STATUS_LABELS = {
@@ -406,34 +407,55 @@
         return Number(amount).toFixed(2).replace(/\.?0+$/, '');
     }
 
+    /** Услуги обоих видов с подписью типа — для выбора, сводки и истории. */
+    function taggedDonationServices() {
+        return [
+            ...donationServices.wireguard.map(s => ({ ...s, kind: 'NuxGuard' })),
+            ...donationServices.remnawave.map(s => ({ ...s, kind: 'NuxVLESS' })),
+        ];
+    }
+
+    /** Название услуги вместе с типом: «Рабочая (NuxGuard)». */
+    function serviceLabel(service) {
+        return service.kind ? `${service.name} (${service.kind})` : service.name;
+    }
+
+    /** Услуга по id — чтобы подписать ею сводку и историю платежей. */
+    function findDonationService(serviceId) {
+        if (serviceId === null || serviceId === undefined) return null;
+        return taggedDonationServices()
+            .find(service => String(service.id) === String(serviceId)) || null;
+    }
+
     /** Перерисовывает выбор услуги: NuxGuard и NuxVLESS вместе. */
     function renderDonationServices() {
         const select = document.getElementById('donationServiceSelect');
         if (!select) return;
 
         const previous = select.value;
-        const services = [
-            ...donationServices.wireguard.map(s => ({ ...s, icon: '🛡' })),
-            ...donationServices.remnawave.map(s => ({ ...s, icon: '🌐' })),
-        ];
+        const services = taggedDonationServices();
 
         if (!services.length) {
             select.innerHTML = '<option value="">Сначала создайте услугу</option>';
             return;
         }
 
+        // Тип пишем рядом с названием: в общем списке Guard и VLESS идут вперемешку
         select.innerHTML = services.map(s => {
             const left = s.days_left > 0
                 ? `осталось ${s.days_left} дн.`
                 : 'срок истёк';
             return `<option value="${s.id}">` +
-                `${escapeHtml(`${s.icon} ${s.name} — ${left}`)}</option>`;
+                `${escapeHtml(`${serviceLabel(s)} — ${left}`)}</option>`;
         }).join('');
 
         // Выбор не сбрасываем: пользователь мог уже настроить оплату
         if (services.some(s => String(s.id) === previous)) {
             select.value = previous;
         }
+
+        // История могла отрисоваться раньше услуг — дополняем названия
+        if (donationPayments.length) renderDonationHistory();
     }
 
     async function loadDonationPlans() {
@@ -467,13 +489,16 @@
         return apiCall(`/donations/intent/${paymentId}/check`, { method: 'POST' });
     }
 
-    function renderDonationIntent(intent) {
+    function renderDonationIntent(intent, service) {
         currentDonationIntent = intent;
 
         document.getElementById('donationIntent').classList.remove('hidden');
+        document.getElementById('donationService').textContent =
+            service ? serviceLabel(service) : '—';
         document.getElementById('donationCode').textContent = intent.code;
         document.getElementById('donationAmount').textContent =
-            `${formatAmount(intent.amount)} ${intent.currency} (${intent.days} дн.)`;
+            `${formatAmount(intent.amount)} ${intent.currency}`;
+        document.getElementById('donationDays').textContent = `${intent.days} дн.`;
         document.getElementById('donationStatus').textContent = '';
 
         const payLink = document.getElementById('donationPayLink');
@@ -513,7 +538,7 @@
                 method: 'POST',
                 body: JSON.stringify({ service_id: serviceId, plan_id: planId }),
             });
-            renderDonationIntent(intent);
+            renderDonationIntent(intent, findDonationService(serviceId));
         } catch (err) {
             error.textContent = err.message;
             error.classList.remove('hidden');
@@ -554,44 +579,54 @@
         }
     }
 
+    /** История платежей из кеша — перерисовывается, когда догрузятся услуги. */
+    function renderDonationHistory() {
+        const container = document.getElementById('donationHistory');
+        if (!container) return;
+
+        container.innerHTML = '';
+
+        if (!donationPayments.length) {
+            container.innerHTML = '<p class="hint">Платежей пока нет.</p>';
+            return;
+        }
+
+        for (const payment of donationPayments) {
+            const div = document.createElement('div');
+            div.className = 'service';
+
+            const status = DONATION_STATUS_LABELS[payment.status] || payment.status;
+            const days = payment.credited_days ?? payment.days;
+            const created = new Date(payment.created_at).toLocaleString('ru-RU');
+            const service = findDonationService(payment.service_id);
+
+            div.innerHTML = `
+                <strong>${formatAmount(payment.amount)} ${escapeHtml(payment.currency)}</strong>
+                <span class="pay-tag">${escapeHtml(status)}</span><br>
+                ${days} дней${service ? ` · ${escapeHtml(serviceLabel(service))}` : ''}<br>
+                <span class="hint">${escapeHtml(created)}</span>
+            `;
+
+            // Неподтверждённый платёж можно проверить позже из истории
+            if (payment.status !== 'success') {
+                const checkBtn = document.createElement('button');
+                checkBtn.className = 'small';
+                checkBtn.textContent = '✅ Проверить оплату';
+                checkBtn.onclick = () => checkPaymentFromHistory(payment.id, checkBtn);
+                div.appendChild(checkBtn);
+            }
+
+            container.appendChild(div);
+        }
+    }
+
     async function loadDonationHistory() {
         const container = document.getElementById('donationHistory');
         if (!container) return;
 
         try {
-            const payments = await apiCall('/donations/payments');
-            container.innerHTML = '';
-
-            if (!payments.length) {
-                container.innerHTML = '<p class="hint">Платежей пока нет.</p>';
-                return;
-            }
-
-            for (const payment of payments) {
-                const div = document.createElement('div');
-                div.className = 'service';
-
-                const status = DONATION_STATUS_LABELS[payment.status] || payment.status;
-                const days = payment.credited_days ?? payment.days;
-                const created = new Date(payment.created_at).toLocaleString('ru-RU');
-
-                div.innerHTML = `
-                    <strong>${formatAmount(payment.amount)} ${escapeHtml(payment.currency)}</strong>
-                    · ${days} дней<br>
-                    ${escapeHtml(status)} · ${escapeHtml(created)}
-                `;
-
-                // Неподтверждённый платёж можно проверить позже из истории
-                if (payment.status !== 'success') {
-                    const checkBtn = document.createElement('button');
-                    checkBtn.className = 'small';
-                    checkBtn.textContent = '✅ Проверить оплату';
-                    checkBtn.onclick = () => checkPaymentFromHistory(payment.id, checkBtn);
-                    div.appendChild(checkBtn);
-                }
-
-                container.appendChild(div);
-            }
+            donationPayments = await apiCall('/donations/payments');
+            renderDonationHistory();
         } catch (err) {
             container.innerHTML =
                 `<span class="error">Ошибка загрузки: ${escapeHtml(err.message)}</span>`;

@@ -181,6 +181,18 @@
             text-align: right;
         }
 
+        .tag {
+            display: inline-block;
+            margin-left: 0.375rem;
+            padding: 0.125rem 0.5rem;
+            border-radius: 999px;
+            background: #e8f0fe;
+            color: #1a73e8;
+            font-size: 0.75rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
         .footnote {
             margin-top: 1.25rem;
             font-size: 0.8125rem;
@@ -250,6 +262,17 @@
         return `${esc(text)} ${esc(currency || '')}`.trim();
     }
 
+    // Вид услуги рядом с названием: Guard (WireGuard) или VLESS
+    const SERVICE_TYPE_LABELS = {
+        wireguard: 'NuxGuard',
+        remnawave: 'NuxVLESS',
+    };
+
+    function serviceTypeTag(type) {
+        const label = SERVICE_TYPE_LABELS[type];
+        return label ? `<span class="tag">${esc(label)}</span>` : '';
+    }
+
     // Даты в БД — наивный UTC, поэтому берём календарную часть как есть
     function formatDate(value) {
         const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
@@ -297,6 +320,8 @@
                 <button class="btn ghost" type="button" data-action="copy">Скопировать</button>
             </div>
             <p class="hint">Текст сообщения: «${esc(data.message)}»</p>
+            ${data.service_name ? `<p class="hint">Дни добавятся к услуге: ` +
+                `<b>${esc(data.service_name)}</b>${serviceTypeTag(data.service_type)}</p>` : ''}
             <div class="actions">
                 ${url}
                 <button class="btn secondary" type="button" data-action="check">Я оплатил — проверить</button>
@@ -313,7 +338,7 @@
             <p class="lead">Донат получен, дни зачислены на услугу.</p>
             <dl class="summary">
                 <div><dt>Начислено дней</dt><dd>${esc(data.days)}</dd></div>
-                ${data.service_name ? `<div><dt>Услуга</dt><dd>${esc(data.service_name)}</dd></div>` : ''}
+                ${data.service_name ? `<div><dt>Услуга</dt><dd>${esc(data.service_name)}${serviceTypeTag(data.service_type)}</dd></div>` : ''}
                 ${expires ? `<div><dt>Действует до</dt><dd>${esc(expires)}</dd></div>` : ''}
                 <div><dt>Код платежа</dt><dd>${esc(data.code)}</dd></div>
             </dl>

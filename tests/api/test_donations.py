@@ -308,6 +308,8 @@ async def test_pay_status_shows_payment(client, mocker):
     assert data["amount"] == 100.0
     assert data["message"] == "Оплата Nux NUX-1A2B3C4D"
     assert data["service_name"] == "Моя услуга"
+    # Вид услуги нужен странице оплаты: рядом с названием пишем Guard или VLESS
+    assert data["service_type"] == "wireguard"
 
 
 async def test_pay_status_unknown_code(client, mocker):

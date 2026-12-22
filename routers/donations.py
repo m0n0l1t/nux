@@ -157,6 +157,7 @@ async def _pay_status(db: AsyncSession, payment) -> DonationPayStatusResponse:
         message=build_donation_message(payment.code),
         donation_url=DONATION_ALERTS_DONATION_URL or "",
         service_name=service.name if service else None,
+        service_type=service.service_type if service else None,
         expiration_date=service.expiration_date if service else None,
     )
 

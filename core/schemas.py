@@ -301,6 +301,9 @@ class DonationPayStatusResponse(BaseModel):
     message: str = Field(..., description="Готовый текст сообщения с кодом")
     donation_url: str = Field(..., description="Страница донатов проекта")
     service_name: str | None = Field(None, description="Услуга, которой добавятся дни")
+    service_type: str | None = Field(
+        None, description="Вид услуги: wireguard (NuxGuard) или remnawave (NuxVLESS)"
+    )
     expiration_date: datetime | None = Field(
         None, description="Новый срок услуги после подтверждения"
     )
