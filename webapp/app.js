@@ -271,17 +271,15 @@
             font-size: 0.8rem;
         }
 
-        /* Вкладки кабинета: сегментированный переключатель — сразу видно,
-           что это кнопки, а не подписи. Классы свои: общий tab-btn
-           используется модалкой инструкций, и правки ломали бы её вид. */
+        /* Вкладки кабинета: цветные пилюли — видно, что это кнопки, без серой
+           полосы под ними. Активная залита акцентом, остальные — мягкой
+           подложкой. Классы свои: общий tab-btn используется модалкой
+           инструкций, и правки ломали бы её вид. */
         .cabinet-tabs {
             display: flex;
             flex-wrap: wrap;
-            gap: 0.35rem;
+            gap: 0.5rem;
             margin: 0 0 1.75rem;
-            padding: 0.35rem;
-            background: var(--surface-sunken);
-            border-radius: 16px;
         }
 
         .cabinet-tab {
@@ -294,19 +292,20 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            background: transparent;
-            border: none;
+            background: var(--accent-soft);
+            border: 1px solid transparent;
             border-radius: 12px;
-            color: var(--text-secondary);
+            color: var(--accent);
             font-size: 0.95rem;
             font-weight: 600;
             white-space: nowrap;
             cursor: pointer;
-            transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+            transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
 
         .cabinet-tab:hover {
             background: var(--accent-tint);
+            border-color: var(--accent);
             color: var(--accent);
             transform: none;
         }
@@ -318,6 +317,7 @@
 
         .cabinet-tab.active {
             background: var(--accent-gradient);
+            border-color: transparent;
             color: var(--accent-contrast);
             box-shadow: var(--shadow-accent-sm);
         }
@@ -335,26 +335,26 @@
             margin-left: 0.4rem;
             padding: 0.1rem 0.55rem;
             border-radius: 999px;
-            background: var(--accent-soft);
-            color: var(--accent);
+            background: var(--accent);
+            color: var(--accent-contrast);
             font-size: 0.75rem;
             font-weight: 700;
         }
 
         .cabinet-tab-badge.expired {
-            background: var(--danger-soft);
-            color: var(--danger-text);
+            background: var(--danger-bg);
+            color: var(--danger-contrast);
         }
 
-        /* На залитой вкладке бейдж светлый, иначе сливался бы с фоном */
+        /* На залитой вкладке бейдж наоборот светлый, иначе сливался бы с фоном */
         .cabinet-tab.active .cabinet-tab-badge {
-            background: rgba(255, 255, 255, 0.24);
-            color: var(--accent-contrast);
+            background: var(--accent-contrast);
+            color: var(--accent);
         }
 
         .cabinet-tab.active .cabinet-tab-badge.expired {
-            background: var(--danger-bg);
-            color: var(--danger-contrast);
+            background: var(--danger-soft);
+            color: var(--danger-text);
         }
 
         .cabinet-panel {
