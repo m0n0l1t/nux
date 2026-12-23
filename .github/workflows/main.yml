@@ -65,44 +65,57 @@ jobs:
             # сервисы, удалённые из compose-файла.
             docker compose up -d --remove-orphans
 
-            # Ждём, пока все сервисы перейдут в running. Не дождались —
-            # падаем громко с логами, а не молчим с лежащим сайтом.
-            missing=""
-            for attempt in $(seq 1 12); do
-              missing=""
+            # Ждём, пока приложение реально ответит. Статус `running` ничего не
+            # гарантирует: uvicorn начинает слушать 8000 только после импортов
+            # и init_db, поэтому первый же запрос после `up -d` может уйти
+            # в пустоту — Caddy отвечает 502, а Cloudflare отдаёт 521.
+            domain=$(grep -m1 '^DOMAIN_NAME=' .env.server | cut -d= -f2- | tr -d '\r')
+            can_curl=0
+            if command -v curl >/dev/null 2>&1; then
+              can_curl=1
+            fi
+            ready=0
+            dead=""
+            code=""
+            for attempt in $(seq 1 24); do
+              dead=""
               for svc in caddy db fastapi_app; do
-                docker compose ps --status running --services | grep -qx "$svc" || missing="$missing $svc"
+                docker compose ps --status running --services | grep -qx "$svc" || dead="$dead $svc"
               done
-              if [ -z "$missing" ]; then
-                break
+              if [ -n "$dead" ]; then
+                # Первые 15 секунд контейнеры могут ещё не перейти в running,
+                # поэтому сразу не падаем.
+                if [ "$attempt" -ge 3 ]; then
+                  break
+                fi
+                echo "Ожидание запуска:$dead"
+              else
+                # Без curl или без домена проверить нечем — довольствуемся статусами.
+                if [ "$can_curl" = "0" ] || [ -z "$domain" ]; then
+                  ready=1
+                  break
+                fi
+                # Без `|| echo 000`: при неудачном запросе curl сам печатает 000,
+                # склейка давала "000000" и проверка ниже его пропускала.
+                code=$(curl -sk -o /dev/null -w '%{http_code}' \
+                  --resolve "$domain:443:127.0.0.1" "https://$domain/" 2>/dev/null || true)
+                case "$code" in
+                  2*|3*)
+                    ready=1
+                    break
+                    ;;
+                esac
+                echo "Ожидание ответа $domain: HTTP ${code:-нет ответа}"
               fi
-              echo "Ожидание запуска:$missing"
               sleep 5
             done
-            if [ -n "$missing" ]; then
-              echo "Контейнеры не поднялись:$missing"
+            if [ "$ready" != "1" ]; then
+              echo "Сайт не поднялся: HTTP ${code:-нет ответа}${dead:+; сервисы не в running:$dead}"
               docker compose ps
-              docker compose logs --tail=50 caddy fastapi_app || true
+              docker compose logs --tail=80 fastapi_app caddy || true
               exit 1
             fi
-
-            # Проверяем, что Caddy отвечает с самого сервера: так 521
-            # (Cloudflare не достучался до origin) ловится до релиза.
-            # Без `|| echo 000`: при неудачном запросе curl сам печатает 000,
-            # склейка давала "000000" и проверка ниже его пропускала.
-            domain=$(grep -m1 '^DOMAIN_NAME=' .env.server | cut -d= -f2- | tr -d '\r')
-            if [ -n "$domain" ] && command -v curl >/dev/null 2>&1; then
-              code=$(curl -sk -o /dev/null -w '%{http_code}' \
-                --resolve "$domain:443:127.0.0.1" "https://$domain/" 2>/dev/null || true)
-              echo "Локальная проверка $domain: HTTP $code"
-              case "$code" in
-                ""|000|5*)
-                  echo "Caddy не отвечает на $domain"
-                  docker compose logs --tail=50 caddy
-                  exit 1
-                  ;;
-              esac
-            fi
+            echo "Сайт отвечает: HTTP $code"
 
             docker image prune -f
             docker compose ps
