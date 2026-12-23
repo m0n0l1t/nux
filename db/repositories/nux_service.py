@@ -4,6 +4,11 @@ from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from core.roles import (
+    is_lifetime_expiration,
+    is_lifetime_role,
+    lifetime_expiration,
+)
 from db.models import Service, User
 
 
@@ -200,6 +205,20 @@ class ServiceRepository:
         return service
 
     @staticmethod
+    async def expiration_for_user(
+        db: AsyncSession, user_id: int, days: int
+    ) -> datetime:
+        """Срок новой услуги с учётом роли владельца.
+
+        Бессрочному пользователю сразу ставим далёкую дату, остальным — `days`
+        дней от текущего момента (naive UTC, как и везде в моделях).
+        """
+        user = await db.get(User, user_id)
+        if is_lifetime_role(user):
+            return lifetime_expiration()
+        return datetime.now(UTC).replace(tzinfo=None) + timedelta(days=days)
+
+    @staticmethod
     def extend_expiration(
         service: Service, days: int, now: datetime | None = None
     ) -> datetime:
@@ -209,8 +228,16 @@ class ServiceRepository:
         текущему моменту: оплата не должна «сгорать» на уже истёкшей услуге.
         Коммит оставляет вызывающий — это нужно, чтобы подтверждение платежа
         и начисление дней шли одной транзакцией.
+
+        Бессрочную услугу не двигаем: `9999-12-31` плюс дни уже не помещается в
+        `datetime`, а срок ей всё равно не нужен.
         """
         now = now or datetime.now(UTC).replace(tzinfo=None)
+        if is_lifetime_expiration(service.expiration_date):
+            service.is_active = True
+            service.expiry_notified_at = None
+            service.updated_at = datetime.now()
+            return service.expiration_date
         base = service.expiration_date
         if base is None or base < now:
             base = now

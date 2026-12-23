@@ -329,26 +329,77 @@ function formatDate(value) {
 }
 
 function renderUsers(users) {
-    const rows = users.map(user => [
-        String(user.id),
-        user.username || '—',
-        user.telegram_id ? String(user.telegram_id) : '—',
-        user.is_admin ? '✅ админ' : '—',
-        `${user.services_active} / ${user.services_total}`,
-        user.invite_code_used || '—',
-        formatDate(user.created_at),
-    ]);
+    const rows = users.map(user => {
+        const lifetime = user.role === 'lifetime';
+        const roleBtn = document.createElement('button');
+        roleBtn.className = 'btn-small';
+        roleBtn.textContent = lifetime ? '⏹ Обычная' : '♾ Бессрочный';
+        roleBtn.title = lifetime
+            ? 'Снять бессрочность: услугам останется стандартный период подписки'
+            : 'Сделать услуги пользователя бессрочными';
+        roleBtn.onclick = () => setUserRole(user, roleBtn);
+
+        return [
+            String(user.id),
+            user.username || '—',
+            user.telegram_id ? String(user.telegram_id) : '—',
+            user.is_admin ? '✅ админ' : '—',
+            lifetime ? '♾ бессрочный' : 'обычная',
+            `${user.services_active} / ${user.services_total}`,
+            user.invite_code_used || '—',
+            formatDate(user.created_at),
+            roleBtn,
+        ];
+    });
 
     $('usersWrap').replaceChildren(
         makeTable(
             [
-                'ID', 'Логин', 'Telegram', 'Админ',
-                'Услуги (активн./всего)', 'Инвайт', 'Создан',
+                'ID', 'Логин', 'Telegram', 'Админ', 'Роль',
+                'Услуги (активн./всего)', 'Инвайт', 'Создан', 'Действие',
             ],
             rows,
             'Ничего не найдено',
         ),
     );
+}
+
+/**
+ * Выдаёт или снимает роль «бессрочный».
+ *
+ * У бессрочного пользователя услуги не истекают и не удаляются; при возврате
+ * обычной роли им остаётся стандартный период подписки от сегодняшнего дня.
+ */
+async function setUserRole(user, button) {
+    const lifetime = user.role === 'lifetime';
+    const who = user.username || `ID ${user.id}`;
+    const confirmed = confirm(
+        lifetime
+            ? `Снять бессрочность с ${who}?\n\n` +
+              'Услугам останется стандартный период подписки с сегодняшнего дня.'
+            : `Сделать услуги пользователя ${who} бессрочными?`,
+    );
+    if (!confirmed) return;
+
+    if (button) button.disabled = true;
+    try {
+        const result = await adminApi(`/admin/users/${user.id}/role`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: lifetime ? 'user' : 'lifetime' }),
+        });
+        if (result.warnings && result.warnings.length) {
+            alert(
+                'Роль изменена, но не всё удалось:\n\n' +
+                result.warnings.join('\n'),
+            );
+        }
+        await refreshAll();
+    } catch (err) {
+        handleApiError(err);
+    } finally {
+        if (button) button.disabled = false;
+    }
 }
 
 function renderPager() {
@@ -386,7 +437,9 @@ function renderServices(services) {
             ownerLabel(service),
             serviceTypeLabel(service.service_type),
             service.name,
-            service.days_left > 0 ? `${service.days_left} дн.` : 'истекла',
+            service.lifetime
+                ? 'бессрочно'
+                : (service.days_left > 0 ? `${service.days_left} дн.` : 'истекла'),
             service.server_ip || '—',
             deleteBtn,
         ];

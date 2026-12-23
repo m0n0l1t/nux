@@ -21,6 +21,7 @@ from db.database import (
     ensure_invites_table,
     ensure_notifications_tables,
     ensure_users_admin_column,
+    ensure_users_role_column,
     init_db,
 )
 from db.init_servers import init_servers
@@ -151,6 +152,8 @@ async def lifespan(app: FastAPI):
     await ensure_invites_table()
     # Явный признак админа сайта: админа можно назначить прямо в БД
     await ensure_users_admin_column()
+    # Роль аккаунта: бессрочные услуги выдаются через неё
+    await ensure_users_role_column()
     # Объявления админа: кабинет на сайте и рассылка в Telegram
     await ensure_notifications_tables()
     # Предложения по улучшению сервиса из бота

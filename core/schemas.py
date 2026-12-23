@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
@@ -59,6 +60,9 @@ class WireGuardResponse(BaseModel):
     name: str
     expiration_date: datetime
     days_left: int
+    lifetime: bool = Field(
+        False, description="Услуга бессрочная (роль владельца — lifetime)"
+    )
     address: str | None = None
     public_key: str | None = None
 
@@ -68,6 +72,9 @@ class WireGuardListResponse(BaseModel):
     name: str
     expiration_date: datetime
     days_left: int
+    lifetime: bool = Field(
+        False, description="Услуга бессрочная (роль владельца — lifetime)"
+    )
     address: str | None
     public_key: str | None
 
@@ -88,6 +95,9 @@ class RemnawaveResponse(BaseModel):
     link: str | None = None
     expiration_date: datetime | None = None
     days_left: int = 0
+    lifetime: bool = Field(
+        False, description="Подписка бессрочная (роль владельца — lifetime)"
+    )
     is_active: bool = True
 
 
@@ -224,6 +234,7 @@ class AdminUserItem(BaseModel):
     telegram_id: int | None
     is_active: bool
     is_admin: bool = False
+    role: str = Field("user", description="Роль: user или lifetime (бессрочные услуги)")
     balance_stars: float
     invite_code_used: str | None
     created_at: datetime
@@ -246,6 +257,29 @@ class AdminUserOption(BaseModel):
     telegram_id: int | None
 
 
+class AdminUserRoleRequest(BaseModel):
+    """Смена роли пользователя в админке.
+
+    `user` — обычная подписка, `lifetime` — услуги пользователя бессрочные.
+    """
+
+    role: Literal["user", "lifetime"] = Field(
+        ..., description="user — обычная подписка, lifetime — бессрочные услуги"
+    )
+
+
+class AdminUserRoleResponse(BaseModel):
+    """Итог смены роли: кому выдали и сколько услуг переставили."""
+
+    id: int
+    role: str
+    services_updated: int = Field(..., description="Сколько услуг сменило срок")
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Что не удалось обновить во внешней панели",
+    )
+
+
 class AdminUserOptionsResponse(BaseModel):
     total: int
     users: list[AdminUserOption]
@@ -260,6 +294,7 @@ class AdminServiceItem(BaseModel):
     name: str
     expiration_date: datetime | None
     days_left: int = Field(..., description="Осталось дней; отрицательное — просрочена")
+    lifetime: bool = Field(False, description="Услуга бессрочная")
     is_active: bool
     server_ip: str | None
 

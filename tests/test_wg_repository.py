@@ -92,7 +92,7 @@ async def test_create_stores_naive_expiration_date(mocker):
     create_mock = mocker.patch.object(ServiceRepository, "create", AsyncMock())
 
     await WireGuardRepository.create(
-        MagicMock(), user_id=1, name="Мой сервер", expiration_days=30
+        AsyncMock(), user_id=1, name="Мой сервер", expiration_days=30
     )
 
     expiration = create_mock.await_args.kwargs["expiration_date"]
@@ -128,7 +128,7 @@ async def test_create_generates_name_when_missing(mocker):
     )
     create_mock = mocker.patch.object(ServiceRepository, "create", AsyncMock())
 
-    await WireGuardRepository.create(MagicMock(), user_id=1)
+    await WireGuardRepository.create(AsyncMock(), user_id=1)
 
     # В генератор попадают только имена существующих WG-конфигов
     generate.assert_called_once_with(["Хитрый Барсук"])
@@ -149,7 +149,7 @@ async def test_create_sends_amneziawg3_protocol(mocker):
     _mock_server_lookup(mocker)
     mocker.patch.object(ServiceRepository, "create", AsyncMock())
 
-    await WireGuardRepository.create(MagicMock(), user_id=1, name="Мой сервер")
+    await WireGuardRepository.create(AsyncMock(), user_id=1, name="Мой сервер")
 
     request: CreateClientRequest = amnesia.create_client.await_args.args[0]
     assert request.protocol == "amneziawg3"
@@ -168,7 +168,7 @@ async def test_create_stores_parsed_client_config(mocker):
     _mock_server_lookup(mocker)
     create_mock = mocker.patch.object(ServiceRepository, "create", AsyncMock())
 
-    await WireGuardRepository.create(MagicMock(), user_id=1, name="Мой сервер")
+    await WireGuardRepository.create(AsyncMock(), user_id=1, name="Мой сервер")
 
     config_data = create_mock.await_args.kwargs["config_data"]
     assert config_data["interface"]["address"] == "10.8.1.7/32"
@@ -201,7 +201,7 @@ async def test_create_uses_server_api_url_from_db(mocker):
     )
     mocker.patch.object(ServiceRepository, "create", AsyncMock())
 
-    await WireGuardRepository.create(MagicMock(), user_id=1, name="Мой сервер")
+    await WireGuardRepository.create(AsyncMock(), user_id=1, name="Мой сервер")
 
     assert amnesia_cls.call_args.kwargs["base_url"] == "https://amnesia-2.test/"
 

@@ -1,8 +1,15 @@
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import SUBSCRIPTION_PERIOD_DAYS
+from core.logger import logger
+from core.roles import ROLE_LIFETIME, ROLES, lifetime_expiration
 from core.security import hash_password, verify_password
 from db.models import User
+from db.repositories.nux_service import ServiceRepository
+from db.repositories.remnawave import RemnawaveRepository
 
 
 class UserRepository:
@@ -116,6 +123,63 @@ class UserRepository:
         if not verify_password(password, user.hashed_password):
             return None
         return user
+
+    @staticmethod
+    async def set_role(
+        db: AsyncSession, user: User, role: str
+    ) -> tuple[User, int, list[str]]:
+        """Меняет роль и подгоняет сроки услуг под неё.
+
+        `lifetime` — услуги становятся бессрочными (далёкая дата окончания),
+        `user` — им остаётся стандартный период подписки от текущего момента:
+        прежний срок не восстановить, а мгновенно отключать услуги нечестно.
+
+        Возвращает `(пользователь, сколько услуг изменено, предупреждения)`.
+        Предупреждения — про услуги Remnawave, срок в панели которых обновить
+        не удалось: роль всё равно меняется, но панель выключит подписку по
+        старой дате.
+        """
+        if role not in ROLES:
+            raise ValueError(f"Неизвестная роль: {role}")
+
+        user.role = role
+        if role == ROLE_LIFETIME:
+            expiration = lifetime_expiration()
+        else:
+            expiration = datetime.now(UTC).replace(tzinfo=None) + timedelta(
+                days=SUBSCRIPTION_PERIOD_DAYS
+            )
+
+        services = await ServiceRepository.get_by_user(db, user.id)
+        warnings: list[str] = []
+        for service in services:
+            service.expiration_date = expiration
+            service.is_active = True
+            # Срок сдвинулся — напоминание об окончании должно прийти заново
+            service.expiry_notified_at = None
+            service.updated_at = datetime.now()
+
+            if service.service_type != "remnawave" or not service.external_id:
+                continue
+            # Панель Remnawave выключает подписку по своей дате, поэтому
+            # новый срок нужно продублировать в ней.
+            try:
+                await RemnawaveRepository.update_panel_expiration(
+                    service.external_id, expiration
+                )
+            except Exception as exc:  # noqa: BLE001 — ошибка панели не отменяет роль
+                logger.warning(
+                    "Не удалось обновить срок в Remnawave для услуги %s: %s",
+                    service.id,
+                    exc,
+                )
+                warnings.append(
+                    f"Услуга «{service.name}»: срок в панели Remnawave не обновлён"
+                )
+
+        await db.commit()
+        await db.refresh(user)
+        return user, len(services), warnings
 
     @staticmethod
     async def update_balance(db: AsyncSession, user_id: int, amount: float) -> float:

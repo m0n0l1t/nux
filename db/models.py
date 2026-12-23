@@ -14,6 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from core.roles import ROLE_USER
 from db.database import Base
 
 
@@ -29,6 +30,11 @@ class User(Base):
     # Явный признак админа сайта: позволяет назначить админа прямо в БД,
     # не привязывая его Telegram к ADMIN_TG.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Роль аккаунта: `user` — обычная подписка, `lifetime` — услуги бессрочные
+    # (см. `core/roles.py`). Права админа роли не заменяют: это `is_admin`.
+    role: Mapped[str] = mapped_column(
+        String(20), default=ROLE_USER, server_default=ROLE_USER
+    )
     invite_quota: Mapped[int] = mapped_column(Integer, default=5)
     balance_stars: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now())

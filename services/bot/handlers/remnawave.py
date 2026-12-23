@@ -11,6 +11,7 @@ from aiogram import Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from core.roles import is_lifetime_expiration
 from core.utils import days_left
 from db.repositories import (
     RemnawaveRepository,
@@ -33,10 +34,12 @@ VLESS_LIST_PREFIX = "vless_list_page"
 
 
 def _expires_in(service) -> str:
-    """Сколько дней осталось у подписки, с заглушкой для пустой даты."""
+    """Срок подписки строкой: «бессрочно», «12 дн.» или заглушка."""
     if not service.expiration_date:
         return "—"
-    return str(days_left(service.expiration_date))
+    if is_lifetime_expiration(service.expiration_date):
+        return "бессрочно"
+    return f"{days_left(service.expiration_date)} дн."
 
 
 async def _render_list(callback: CallbackQuery, page: int) -> bool:
@@ -67,7 +70,7 @@ async def _render_list(callback: CallbackQuery, page: int) -> bool:
     for s in page_services:
         status_icon = "✅" if s.is_active else "⛔️"
         kb.button(
-            text=f"{status_icon} {s.name or s.id} · {_expires_in(s)} дн.",
+            text=f"{status_icon} {s.name or s.id} · {_expires_in(s)}",
             callback_data=f"vless_detail_{s.id}",
         )
     kb.adjust(1)
@@ -96,7 +99,7 @@ def _detail_text(service) -> str:
     return (
         f"📱 <b>{escape(service.name)}</b>\n\n"
         f"Статус: {status}\n"
-        f"⏳ Осталось дней: <b>{_expires_in(service)}</b>\n"
+        f"⏳ Осталось: <b>{_expires_in(service)}</b>\n"
         f"🔗 Ссылка на подписку:\n{link}"
     )
 

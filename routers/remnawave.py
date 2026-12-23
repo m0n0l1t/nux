@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import get_current_user
+from core.roles import is_lifetime_expiration
 from core.schemas import RemnawaveCreateRequest, RemnawaveResponse
 from core.utils import days_left
 from db.database import get_db
@@ -22,6 +23,7 @@ def _to_response(service: Service) -> RemnawaveResponse:
         link=service.link,
         expiration_date=service.expiration_date,
         days_left=days_left(service.expiration_date) if service.expiration_date else 0,
+        lifetime=is_lifetime_expiration(service.expiration_date),
         is_active=service.is_active,
     )
 

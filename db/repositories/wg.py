@@ -104,8 +104,8 @@ class WireGuardRepository:
             # а asyncpg не умеет писать aware datetime в naive-колонку
             # ("can't subtract offset-naive and offset-aware datetimes").
             # Поэтому храним naive UTC, как и остальные даты в моделях.
-            expiration = datetime.now(UTC).replace(tzinfo=None) + timedelta(
-                days=expiration_days
+            expiration = await ServiceRepository.expiration_for_user(
+                db, user_id, expiration_days
             )
 
             service = await ServiceRepository.create(

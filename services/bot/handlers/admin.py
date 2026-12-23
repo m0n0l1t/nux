@@ -21,6 +21,7 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from core.config import is_admin_telegram_id
+from core.roles import is_lifetime_expiration
 from core.utils import days_left
 from db.repositories import (
     FeedbackRepository,
@@ -128,6 +129,8 @@ def _owner_text(service) -> str:
 def _expires_text(service) -> str:
     if not service.expiration_date:
         return "—"
+    if is_lifetime_expiration(service.expiration_date):
+        return "бессрочно"
     return (
         f"{service.expiration_date.strftime('%d.%m.%Y')} "
         f"({days_left(service.expiration_date)} дн.)"

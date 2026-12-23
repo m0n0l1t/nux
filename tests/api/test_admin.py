@@ -413,6 +413,7 @@ async def test_admin_users_with_service_counts(client, mocker, admin_headers):
             "telegram_id": 123456,
             "is_active": True,
             "is_admin": False,
+            "role": "user",
             "balance_stars": 12.0,
             "invite_code_used": "invite-1",
             "created_at": "2025-01-02T03:04:05",
@@ -427,6 +428,84 @@ async def test_admin_users_with_service_counts(client, mocker, admin_headers):
 
 async def test_admin_users_rejects_bad_limit(client, admin_headers):
     response = await client.get("/admin/users?limit=0", headers=admin_headers)
+
+    assert response.status_code == 422
+
+
+async def test_admin_set_role_requires_valid_uuid(client):
+    response = await client.post(
+        "/admin/users/7/role",
+        json={"role": "lifetime"},
+        headers={"X-Admin-UUID": "wrong"},
+    )
+
+    assert response.status_code == 403
+
+
+async def test_admin_set_role_lifetime(client, mocker, admin_headers):
+    user = SimpleNamespace(id=7, username="vip", role="user")
+    mocker.patch.object(UserRepository, "get_by_id", AsyncMock(return_value=user))
+    set_role = mocker.patch.object(
+        UserRepository,
+        "set_role",
+        AsyncMock(return_value=(SimpleNamespace(id=7, role="lifetime"), 2, [])),
+    )
+
+    response = await client.post(
+        "/admin/users/7/role", json={"role": "lifetime"}, headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 7,
+        "role": "lifetime",
+        "services_updated": 2,
+        "warnings": [],
+    }
+    assert set_role.await_args.args[1] is user
+    assert set_role.await_args.args[2] == "lifetime"
+
+
+async def test_admin_set_role_returns_panel_warnings(client, mocker, admin_headers):
+    user = SimpleNamespace(id=7, username="vip", role="user")
+    mocker.patch.object(UserRepository, "get_by_id", AsyncMock(return_value=user))
+    mocker.patch.object(
+        UserRepository,
+        "set_role",
+        AsyncMock(
+            return_value=(
+                SimpleNamespace(id=7, role="lifetime"),
+                1,
+                ["Услуга «моб»: срок в панели Remnawave не обновлён"],
+            )
+        ),
+    )
+
+    response = await client.post(
+        "/admin/users/7/role", json={"role": "lifetime"}, headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Услуга «моб»: срок в панели Remnawave не обновлён"
+    ]
+
+
+async def test_admin_set_role_unknown_user(client, mocker, admin_headers):
+    mocker.patch.object(UserRepository, "get_by_id", AsyncMock(return_value=None))
+
+    response = await client.post(
+        "/admin/users/99/role", json={"role": "lifetime"}, headers=admin_headers
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Пользователь не найден"
+
+
+async def test_admin_set_role_rejects_unknown_role(client, admin_headers):
+    response = await client.post(
+        "/admin/users/7/role", json={"role": "superuser"}, headers=admin_headers
+    )
 
     assert response.status_code == 422
 

@@ -37,6 +37,11 @@
         return errorText;
     }
 
+    /** Срок услуги для карточки: «бессрочно» или дни с единицей. */
+    function remainingLabel(service) {
+        return service.lifetime ? 'бессрочно' : `${service.days_left} дн.`;
+    }
+
     /** Выход: чистим сессию и возвращаемся на лендинг. */
     function logout() {
         localStorage.removeItem('jwt');
@@ -461,6 +466,7 @@
         if (!badge) return;
 
         const days = services
+            .filter(service => !service.lifetime)
             .map(service => Number(service.days_left))
             .filter(value => Number.isFinite(value));
 
@@ -624,7 +630,7 @@
 
                 div.innerHTML = `
                     <strong>${escapeHtml(s.name)}</strong><br>
-                    Осталось дней: <span class="days">${s.days_left}</span>
+                    Срок: <span class="days">${remainingLabel(s)}</span>
                 `;
 
                 const downloadBtn = document.createElement('button');
@@ -734,7 +740,7 @@
 
                 div.innerHTML = `
                     <strong>${escapeHtml(s.name)}</strong><br>
-                    Осталось дней: <span class="days">${s.days_left}</span><br>
+                    Срок: <span class="days">${remainingLabel(s)}</span><br>
                     ${s.link ? `<a href="${escapeHtml(s.link)}" target="_blank">🔗 Ссылка на подписку</a>` : '<span class="hint">Ссылка недоступна</span>'}
                 `;
 

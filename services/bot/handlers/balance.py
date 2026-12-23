@@ -14,6 +14,7 @@ from core.config import (
     DONATION_SERVICE_PRICE,
     SUBSCRIPTION_PERIOD_DAYS,
 )
+from core.roles import is_lifetime_expiration
 from db.repositories import (
     ServiceManager,
     ServiceRepository,
@@ -28,6 +29,25 @@ from services.bot.utils.navigation import (
 )
 
 router = Router()
+
+
+def _validity_label(service) -> str:
+    """Срок для кнопки списка: «до 01.02.2026» или «бессрочно»."""
+    if is_lifetime_expiration(service.expiration_date):
+        return "бессрочно"
+    if not service.expiration_date:
+        return "—"
+    return f"до {service.expiration_date.strftime('%d.%m.%Y')}"
+
+
+def _validity_text(service) -> str:
+    """Строка «Действует…» для карточки услуги."""
+    if is_lifetime_expiration(service.expiration_date):
+        return "Действует: бессрочно"
+    if not service.expiration_date:
+        return "Срок не указан"
+    expires = service.expiration_date.strftime("%d.%m.%Y %H:%M")
+    return f"Действует до: {expires}"
 
 # Префикс пагинации списка услуг
 SERVICES_PREFIX = "my_services_page"
@@ -75,9 +95,8 @@ async def _render_services(callback: CallbackQuery, page: int) -> bool:
     for srv in page_services:
         status_icon = "✅" if srv.is_active else "⛔️"
         name = srv.name or f"{srv.service_type} #{srv.id}"
-        expires = srv.expiration_date.strftime("%d.%m.%Y") if srv.expiration_date else "—"
         kb.button(
-            text=f"{status_icon} {name} (до {expires})",
+            text=f"{status_icon} {name} ({_validity_label(srv)})",
             callback_data=f"service_detail_{srv.id}",
         )
     kb.adjust(1)
@@ -137,14 +156,13 @@ async def service_detail(callback: CallbackQuery):
         type_display = type_names.get(service.service_type, service.service_type)
 
         status_text = "Активна" if service.is_active else "Неактивна"
-        expires = service.expiration_date.strftime("%d.%m.%Y %H:%M") if service.expiration_date else "—"
         server_info = f"Сервер: {service.server_ip}" if service.server_ip else "Сервер не указан"
 
         text = (
             f"📌 <b>{service.name}</b>\n"
             f"Тип: {type_display}\n"
             f"Статус: {status_text}\n"
-            f"Действует до: {expires}\n"
+            f"{_validity_text(service)}\n"
             f"{server_info}\n"
             f"Ссылка: {service.link or '—'}"
         )

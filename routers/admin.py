@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.auth import get_admin_user
 from core.config import ADMIN_UUID, REMNAWAVE_BASE_URL
 from core.logger import logger
+from core.roles import is_lifetime_expiration
 from core.schemas import (
     AdminCreateUserRequest,
     AdminExternalDeleteRequest,
@@ -27,6 +28,8 @@ from core.schemas import (
     AdminUserItem,
     AdminUserOption,
     AdminUserOptionsResponse,
+    AdminUserRoleRequest,
+    AdminUserRoleResponse,
     AdminUsersResponse,
     BalanceResponse,
     InviteResponse,
@@ -137,6 +140,7 @@ def _service_item_response(service, user) -> AdminServiceItem:
         days_left=(
             days_left(service.expiration_date) if service.expiration_date else 0
         ),
+        lifetime=is_lifetime_expiration(service.expiration_date),
         is_active=service.is_active,
         server_ip=service.server_ip,
     )
@@ -228,6 +232,7 @@ async def admin_list_users(
                 telegram_id=user.telegram_id,
                 is_active=user.is_active,
                 is_admin=getattr(user, "is_admin", False),
+                role=getattr(user, "role", "user"),
                 balance_stars=user.balance_stars,
                 invite_code_used=user.invite_code_used,
                 created_at=user.created_at,
@@ -236,6 +241,42 @@ async def admin_list_users(
             )
             for user, services_total, services_active in rows
         ],
+    )
+
+
+@router.post("/users/{user_id}/role", response_model=AdminUserRoleResponse)
+async def admin_set_user_role(
+    user_id: int,
+    request: AdminUserRoleRequest,
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Выдаёт или снимает роль «бессрочный».
+
+    Роль хранится в `users.role`, а сроки услуг пользователя подгоняются под
+    неё: бессрочным — далёкая дата окончания, обычным — стандартный период
+    подписки от текущего момента.
+    """
+    _check_admin(x_admin_uuid)
+
+    user = await UserRepository.get_by_id(db, user_id)
+    if not user:
+        raise HTTPException(404, "Пользователь не найден")
+
+    user, services_updated, warnings = await UserRepository.set_role(
+        db, user, request.role
+    )
+    logger.info(
+        "Администратор сменил роль пользователя %s на %s (услуг: %s)",
+        user_id,
+        request.role,
+        services_updated,
+    )
+    return AdminUserRoleResponse(
+        id=user.id,
+        role=request.role,
+        services_updated=services_updated,
+        warnings=warnings,
     )
 
 
@@ -296,6 +337,7 @@ async def admin_list_services(
                 days_left=(
                     days_left(service.expiration_date) if service.expiration_date else 0
                 ),
+                lifetime=is_lifetime_expiration(service.expiration_date),
                 is_active=service.is_active,
                 server_ip=service.server_ip,
             )

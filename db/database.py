@@ -286,6 +286,29 @@ async def ensure_users_admin_column():
         )
 
 
+async def ensure_users_role_column():
+    """Добавляет `users.role` со значением `user` по умолчанию.
+
+    Миграции лежат в `.gitignore`, а `create_all` не меняет существующие
+    таблицы, поэтому колонку роли доращиваем на старте. Роль `lifetime` даёт
+    админу сделать услуги пользователя бессрочными (`core/roles.py`).
+    """
+    if engine.dialect.name == "sqlite":
+        await _add_sqlite_column_if_missing(
+            "users", "role", "VARCHAR(20) NOT NULL DEFAULT 'user'"
+        )
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "ALTER TABLE users "
+                "ADD COLUMN IF NOT EXISTS role VARCHAR(20) "
+                "NOT NULL DEFAULT 'user'"
+            )
+        )
+
+
 # Объявления администратора и отметки о прочтении. Миграции в `.gitignore`,
 # поэтому таблицы создаём на старте, как и остальные новые.
 NOTIFICATIONS_DDL = (

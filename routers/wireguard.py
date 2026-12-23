@@ -5,6 +5,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import get_current_user
+from core.roles import is_lifetime_expiration
 from core.schemas import (
     WireGuardCreateRequest,
     WireGuardListResponse,
@@ -35,6 +36,7 @@ async def create_wireguard(
         name=svc.name,
         expiration_date=svc.expiration_date,
         days_left=days_left(svc.expiration_date),
+        lifetime=is_lifetime_expiration(svc.expiration_date),
         address=address,
         public_key=public_key,
     )
@@ -55,6 +57,7 @@ async def list_wireguard(
                 name=s.name,
                 expiration_date=s.expiration_date,
                 days_left=days_left(s.expiration_date),
+                lifetime=is_lifetime_expiration(s.expiration_date),
                 address=address,
                 public_key=public_key,
             )

@@ -92,12 +92,18 @@ class RemnawaveRepository:
         название для интерфейса (если не задано — берётся `name`).
         """
         squad_id = UUID(SQUAD) if SQUAD else None
+        # Срок считаем один раз по роли владельца: бессрочному пользователю
+        # он сразу далёкий, и в панель, и в БД должен уйти одинаковый.
+        expiration = await ServiceRepository.expiration_for_user(
+            db, user_id, expiration_days
+        )
+        expire_at = expiration.replace(tzinfo=UTC)
         # CreateUserRequestDto строится через model_validate: pydantic объявляет
         # опциональные поля через Field(None, ...), и статический анализ
         # считает их обязательными аргументами конструктора.
         new_user_data = CreateUserRequestDto.model_validate({
             "username": name,
-            "expire_at": datetime.now(UTC) + timedelta(days=expiration_days),
+            "expire_at": expire_at,
             "active_internal_squads": [squad_id] if squad_id else None,
         })
         payload = new_user_data.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -122,7 +128,6 @@ class RemnawaveRepository:
         # сама отдаёт её как `${SUB_PUBLIC_DOMAIN}/${shortUuid}`.
         short_uuid = created_user["shortUuid"]
 
-        expiration = datetime.now() + timedelta(days=expiration_days)
         service = await ServiceRepository.create(
             db,
             user_id=user_id,
