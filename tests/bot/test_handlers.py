@@ -63,13 +63,14 @@ def test_main_menu_keyboard_callbacks():
 
     assert isinstance(markup, InlineKeyboardMarkup)
     assert {
-        "my_services",
         "donate",
         "vless",
         "wg",
         "invites",
         "feedback",
     } <= _callbacks(markup)
+    # Список услуг живёт в разделах продуктов, отдельной кнопки в меню нет
+    assert "my_services" not in _callbacks(markup)
     # Инструкции и тарифы живут в разделах продуктов, а не в главном меню
     assert "instructions" not in _callbacks(markup)
     assert "tariffs" not in _callbacks(markup)

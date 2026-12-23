@@ -11,8 +11,7 @@ def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
     if str(tid) == ADMIN_TG:
         kb.button(text="🛠 Админка", callback_data="admin_panel")
 
-    kb.button(text="🗂 Мои услуги", callback_data="my_services")
-    kb.button(text="💳 Донат", callback_data="donate")
+    kb.button(text="💳 Пополнить", callback_data="donate")
     kb.button(text="📱 Мобильный", callback_data="vless")
     kb.button(text="💻 Компьютер", callback_data="wg")
     kb.button(text="🎫 Инвайты", callback_data="invites")
