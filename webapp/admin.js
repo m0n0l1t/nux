@@ -503,9 +503,14 @@ function renderExternal(services, warnings, users) {
         linkBtn.disabled = !hasUsers;
         linkBtn.onclick = () => linkExternal(item, select, linkBtn);
 
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'btn-small btn-danger';
+        deleteBtn.textContent = '🗑 Удалить';
+        deleteBtn.onclick = () => deleteExternal(item, deleteBtn);
+
         const action = document.createElement('div');
         action.className = 'external-link-row';
-        action.append(select, linkBtn);
+        action.append(select, linkBtn, deleteBtn);
 
         return [
             serviceTypeLabel(item.service_type),
@@ -520,7 +525,7 @@ function renderExternal(services, warnings, users) {
 
     const children = [
         makeTable(
-            ['Тип', 'Название', 'Сервер', 'Действует до', 'Статус', 'Детали', 'Привязать к'],
+            ['Тип', 'Название', 'Сервер', 'Действует до', 'Статус', 'Детали', 'Действие'],
             rows,
             'Непривязанных подписок не найдено',
         ),
@@ -605,6 +610,42 @@ async function linkExternal(item, select, button) {
         await loadExternal();
         const name = service.username || `ID ${service.user_id}`;
         $('externalInfo').textContent = `«${service.name}» привязана к ${name}`;
+    } catch (err) {
+        if (err.status === 403) {
+            handleApiError(err);
+        } else {
+            showError('dashboardError', err.message);
+        }
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function deleteExternal(item, button) {
+    const source = item.service_type === 'wireguard' ? 'Amnesia' : 'Remnawave';
+    const confirmed = confirm(
+        `Удалить «${item.name}» из ${source}?\n\n` +
+        'Записи в базе у неё нет, откатить удаление нельзя.',
+    );
+    if (!confirmed) return;
+
+    button.disabled = true;
+    clearError('dashboardError');
+    try {
+        await adminApi('/admin/external/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                service_type: item.service_type,
+                external_id: item.external_id,
+                server_ip: item.server,
+                protocol: item.protocol,
+            }),
+        });
+
+        // Удалённый ресурс ушёл из внешнего списка — перезапрашиваем его
+        await loadExternal();
+        $('externalInfo').textContent = `«${item.name}» удалена`;
     } catch (err) {
         if (err.status === 403) {
             handleApiError(err);

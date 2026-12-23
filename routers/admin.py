@@ -14,6 +14,7 @@ from core.config import ADMIN_UUID, REMNAWAVE_BASE_URL
 from core.logger import logger
 from core.schemas import (
     AdminCreateUserRequest,
+    AdminExternalDeleteRequest,
     AdminExternalLinkRequest,
     AdminExternalServiceItem,
     AdminExternalServicesResponse,
@@ -51,6 +52,7 @@ from db.repositories import (
     UserRepository,
     WireGuardRepository,
 )
+from db.repositories.wg import DEFAULT_PROTOCOL
 from services.bot.broadcast import broadcast_notification
 from services.bot.runtime import get_bot
 
@@ -378,6 +380,7 @@ async def admin_list_external(
                             f"Протокол: {item.get('protocol') or '—'}; "
                             f"адреса: {item.get('allowed_ips') or '—'}"
                         ),
+                        protocol=item.get("protocol"),
                     )
                 )
             warnings.extend(f"сервер {ip}" for ip in unreachable)
@@ -480,6 +483,64 @@ async def admin_link_external(
         user.id,
     )
     return _service_item_response(service, user)
+
+
+@router.post("/external/delete")
+async def admin_delete_external(
+    request: AdminExternalDeleteRequest,
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Удаляет бесхозный конфиг/подписку из внешнего сервиса.
+
+    Записи в базе у такого ресурса нет, поэтому удаляется только внешний ресурс.
+    Если ресурс успели привязать к пользователю, отвечаем 409: живую услугу
+    удаляют из общего списка услуг.
+    """
+    _check_admin(x_admin_uuid)
+
+    if request.service_type not in ("wireguard", "remnawave"):
+        raise HTTPException(400, "Неизвестный тип услуги")
+
+    server_ip = request.server_ip or ""
+    if request.service_type == "wireguard" and not server_ip:
+        raise HTTPException(400, "Не указан сервер конфига")
+
+    existing = await ServiceRepository.get_by_external_id(
+        db, request.service_type, request.external_id
+    )
+    if existing is not None:
+        raise HTTPException(
+            409, "Этот конфиг уже привязан к пользователю — удалите его как услугу"
+        )
+
+    try:
+        if request.service_type == "wireguard":
+            await WireGuardRepository.delete_external_client(
+                db,
+                server_ip,
+                request.external_id,
+                request.protocol or DEFAULT_PROTOCOL,
+            )
+        else:
+            await RemnawaveRepository.delete_external_user(request.external_id)
+    except Exception:  # noqa: BLE001 — сбой внешнего API не должен скрывать 400
+        logger.exception(
+            "Не удалось удалить бесхозный %s %s",
+            request.service_type,
+            request.external_id,
+        )
+        raise HTTPException(
+            502,
+            "Не удалось удалить конфиг из внешнего сервиса. Подробности в логах.",
+        ) from None
+
+    logger.info(
+        "Администратор удалил бесхозный %s %s",
+        request.service_type,
+        request.external_id,
+    )
+    return {"ok": True}
 
 
 @router.get("/notifications", response_model=NotificationListResponse)

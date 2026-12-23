@@ -282,6 +282,9 @@ class AdminExternalServiceItem(BaseModel):
     expiration_date: datetime | None = None
     is_active: bool = True
     details: str | None = Field(None, description="Протокол и адреса (Amnesia) или статус (Remnawave)")
+    protocol: str | None = Field(
+        default=None, description="Протокол клиента Amnesia — нужен для удаления"
+    )
 
 
 class AdminExternalServicesResponse(BaseModel):
@@ -289,6 +292,19 @@ class AdminExternalServicesResponse(BaseModel):
     services: list[AdminExternalServiceItem]
     warnings: list[str] = Field(
         default_factory=list, description="Что не удалось проверить (сервер или панель)"
+    )
+
+
+class AdminExternalDeleteRequest(BaseModel):
+    """Удаление бесхозного конфига/подписки из внешнего сервиса."""
+
+    service_type: str = Field(..., description="wireguard или remnawave")
+    external_id: str = Field(..., min_length=1, max_length=100)
+    server_ip: str | None = Field(
+        None, max_length=255, description="IP сервера Amnesia (для wireguard)"
+    )
+    protocol: str | None = Field(
+        None, max_length=50, description="Протокол клиента Amnesia (для wireguard)"
     )
 
 

@@ -579,6 +579,7 @@ async def test_admin_external_combines_sources(client, mocker, admin_headers):
     )
     assert wg_item["external_id"] == "peer-1"
     assert wg_item["server"] == "10.0.0.1"
+    assert wg_item["protocol"] == "amneziawg3"
     assert wg_item["expiration_date"] == "2030-01-01T00:00:00"
 
     rw_item = next(
@@ -857,3 +858,127 @@ async def test_admin_link_without_user(client, admin_headers):
     )
 
     assert response.status_code == 400
+
+
+# ---- Внешние подписки: удаление из сервиса ----
+
+
+async def test_admin_delete_external_requires_valid_uuid(client):
+    response = await client.post(
+        "/admin/external/delete",
+        json={"service_type": "remnawave", "external_id": "42"},
+        headers={"X-Admin-UUID": "wrong"},
+    )
+
+    assert response.status_code == 403
+
+
+async def test_admin_delete_external_wireguard(client, mocker, admin_headers):
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    delete = mocker.patch.object(
+        WireGuardRepository, "delete_external_client", AsyncMock()
+    )
+
+    response = await client.post(
+        "/admin/external/delete",
+        json={
+            "service_type": "wireguard",
+            "external_id": "peer-1",
+            "server_ip": "10.0.0.1",
+            "protocol": "amneziawg",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    delete.assert_awaited_once()
+    assert delete.await_args.args[1:] == ("10.0.0.1", "peer-1", "amneziawg")
+
+
+async def test_admin_delete_external_remnawave(client, mocker, admin_headers):
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    delete = mocker.patch.object(
+        RemnawaveRepository, "delete_external_user", AsyncMock()
+    )
+
+    response = await client.post(
+        "/admin/external/delete",
+        json={"service_type": "remnawave", "external_id": "42"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    delete.assert_awaited_once()
+    assert delete.await_args.args[0] == "42"
+
+
+async def test_admin_delete_external_rejects_linked(client, mocker, admin_headers):
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_external_id",
+        AsyncMock(return_value=SimpleNamespace(id=1, user_id=2)),
+    )
+    delete = mocker.patch.object(
+        RemnawaveRepository, "delete_external_user", AsyncMock()
+    )
+
+    response = await client.post(
+        "/admin/external/delete",
+        json={"service_type": "remnawave", "external_id": "42"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 409
+    delete.assert_not_awaited()
+
+
+async def test_admin_delete_external_rejects_unknown_type(client, admin_headers):
+    response = await client.post(
+        "/admin/external/delete",
+        json={"service_type": "proxy", "external_id": "42"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 400
+
+
+async def test_admin_delete_external_wireguard_requires_server(
+    client, admin_headers
+):
+    response = await client.post(
+        "/admin/external/delete",
+        json={"service_type": "wireguard", "external_id": "peer-1"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 400
+
+
+async def test_admin_delete_external_external_error(client, mocker, admin_headers):
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    mocker.patch.object(
+        WireGuardRepository,
+        "delete_external_client",
+        AsyncMock(side_effect=RuntimeError("Amnesia недоступна")),
+    )
+
+    response = await client.post(
+        "/admin/external/delete",
+        json={
+            "service_type": "wireguard",
+            "external_id": "peer-1",
+            "server_ip": "10.0.0.1",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 502
+    assert "внешнего сервиса" in response.json()["detail"]

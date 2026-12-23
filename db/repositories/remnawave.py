@@ -278,3 +278,23 @@ class RemnawaveRepository:
             finally:
                 await client.aclose()
         await ServiceRepository.delete(db, service)
+
+    @staticmethod
+    async def delete_external_user(external_id: str | int) -> None:
+        """Удаляет пользователя Remnawave, у которого нет записи в БД.
+
+        Работает по числовому id панели, как и `delete`. 404 считаем успехом:
+        пользователь уже удалён, показывать админу ошибку незачем.
+        """
+        client = _panel_client()
+        try:
+            response = await client.delete(f"/users/{external_id}")
+            if response.status_code == 404:
+                logger.warning(
+                    "Пользователь Remnawave %s не найден, пропускаем", external_id
+                )
+                return
+            response.raise_for_status()
+        finally:
+            await client.aclose()
+        logger.info("Удалён пользователь Remnawave %s", external_id)
