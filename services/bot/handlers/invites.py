@@ -21,14 +21,15 @@ INVITES_PREFIX = "invites_page"
 
 
 def _invite_line(invite) -> str:
-    """Одна карточка списка инвайтов: ссылка на регистрацию, статус и дата."""
-    used = "✅ Использован" if invite.used_by_user_id else "🟢 Не использован"
-    created = (
-        invite.created_at.strftime("%d.%m.%Y %H:%M")
-        if invite.created_at
-        else "—"
-    )
-    return f"{used} · {created}\n👉 {build_invite_link(invite.code)}"
+    """Строка списка инвайтов: готовая ссылка для друга."""
+    return f"👉 {build_invite_link(invite.code)}"
+
+
+def _quota_line(quota: int | None, unused: int) -> str:
+    """Сколько ещё неиспользованных инвайтов можно создать."""
+    if quota is None:
+        return "➕ Можно создать ещё: без ограничений"
+    return f"➕ Можно создать ещё: <b>{max(0, quota - unused)}</b> из {quota}"
 
 
 def _share_url(link: str) -> str:
@@ -38,7 +39,10 @@ def _share_url(link: str) -> str:
 
 
 async def _render_invites(callback: CallbackQuery, page: int) -> bool:
-    """Единый экран со списком инвайтов и пагинацией.
+    """Экран инвайтов: остаток лимита и ссылки неиспользованных.
+
+    Полный список с использованными не показываем: их ссылки уже мертвы, а
+    история только разрастается и вытесняет то, что ещё можно передать.
 
     Возвращает False, если пользователь не авторизован (ответ уже отправлен).
     """
@@ -49,17 +53,19 @@ async def _render_invites(callback: CallbackQuery, page: int) -> bool:
             return False
         invites = await InviteRepository.get_by_creator(db, user.id)
 
-    # Свежие инвайты — первыми
-    invites = sorted(
-        invites,
-        key=lambda inv: inv.created_at.timestamp() if inv.created_at else 0,
-        reverse=True,
-    )
+    # Репозиторий уже отдаёт свежие ссылки первыми
+    available = [inv for inv in invites if InviteRepository.is_available(inv)]
 
     kb = InlineKeyboardBuilder()
-    if invites:
-        page_invites, page, total_pages = paginate(invites, page)
-        lines = [f"🎫 <b>Ваши инвайты</b>\n\nВсего: <b>{len(invites)}</b>"]
+    lines = [
+        "🎫 <b>Ваши инвайты</b>",
+        "",
+        f"🟢 Неиспользованных: <b>{len(available)}</b>",
+        _quota_line(user.invite_quota, len(available)),
+    ]
+
+    if available:
+        page_invites, page, total_pages = paginate(available, page)
         if total_pages > 1:
             lines.append(f"Страница {page + 1}/{total_pages}")
         lines.append("")
@@ -69,11 +75,7 @@ async def _render_invites(callback: CallbackQuery, page: int) -> bool:
         if pager:
             kb.row(*pager)
     else:
-        lines = [
-            "🎫 <b>Ваши инвайты</b>",
-            "",
-            "У вас пока нет созданных инвайтов.",
-        ]
+        lines += ["", "Рабочих ссылок нет — создайте инвайт."]
 
     kb.row(InlineKeyboardButton(text="✨ Создать инвайт", callback_data="create_invite"))
     kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
@@ -107,7 +109,7 @@ async def create_invite_cmd(callback: CallbackQuery):
             await callback.answer("Авторизуйтесь", show_alert=True)
             return
         invites = await InviteRepository.get_by_creator(db, user.id)
-        unused = [inv for inv in invites if inv.used_by_user_id is None]
+        unused = [inv for inv in invites if InviteRepository.is_available(inv)]
         if user.invite_quota is not None and len(unused) >= user.invite_quota:
             await callback.answer(
                 f"Вы исчерпали лимит неиспользованных инвайтов ({user.invite_quota})",

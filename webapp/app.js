@@ -370,6 +370,21 @@
             margin-top: 0;
         }
 
+        /* Сводка по инвайтам: счётчики вместо длинного списка использованных */
+        .invites-summary {
+            max-width: 420px;
+            margin: 1rem 0 1.25rem;
+            padding: 1rem 1.25rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: var(--shadow-card);
+        }
+
+        .invites-summary .pay-summary {
+            margin-bottom: 0;
+        }
+
         /* В карточке услуги кнопки идут в ряд, а на узком экране — в столбик */
         .wg-service-actions {
             display: flex;
@@ -804,29 +819,45 @@
             `${window.location.origin}/?invite=${encodeURIComponent(inv.code)}`;
     }
 
-    async function loadInvites() {
-        try {
-            const invites = await apiCall('/invites');
-            const container = document.getElementById('invitesList');
-            container.innerHTML = '';
+    /**
+     * Сводка вместо полного списка: сколько рабочих ссылок осталось и
+     * сколько ещё можно создать. Использованные ссылки уже мертвы и рисуются
+     * только в ответе API — в интерфейсе они только занимали место.
+     */
+    function renderInvitesSummary(summary) {
+        const container = document.getElementById('invitesSummary');
+        const rows = [
+            `<div><dt>Неиспользованных</dt><dd>${summary.unused}</dd></div>`,
+        ];
+        if (summary.remaining === null || summary.remaining === undefined) {
+            rows.push('<div><dt>Можно создать ещё</dt><dd>без ограничений</dd></div>');
+        } else {
+            rows.push(
+                `<div><dt>Можно создать ещё</dt><dd>${summary.remaining} из ${summary.quota}</dd></div>`
+            );
+        }
+        container.innerHTML = `<dl class="pay-summary">${rows.join('')}</dl>`;
+    }
 
-            if (invites.length === 0) {
-                container.innerHTML = '<p>Нет созданных инвайтов.</p>';
+    async function loadInvites() {
+        const container = document.getElementById('invitesList');
+
+        try {
+            const summary = await apiCall('/invites/summary');
+            renderInvitesSummary(summary);
+
+            container.innerHTML = '';
+            if (summary.invites.length === 0) {
+                container.innerHTML = '<p>Рабочих ссылок нет — создайте инвайт.</p>';
                 return;
             }
 
-            for (const inv of invites) {
+            for (const inv of summary.invites) {
                 const div = document.createElement('div');
                 div.className = 'service';
 
-                const used = inv.used_by_user_id
-                    ? `✅ Использован (user ${inv.used_by_user_id})`
-                    : '🟢 Не использован';
                 const link = inviteLink(inv);
-
                 div.innerHTML = `
-                    ${used}<br>
-                    Создан: ${new Date(inv.created_at).toLocaleString()}<br>
                     <strong>Ссылка для друга:</strong>
                     <a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a>
                 `;
@@ -840,7 +871,7 @@
                 container.appendChild(div);
             }
         } catch (err) {
-            document.getElementById('invitesList').innerHTML =
+            container.innerHTML =
                 `<span class="error">Ошибка загрузки: ${escapeHtml(err.message)}</span>`;
         }
     }

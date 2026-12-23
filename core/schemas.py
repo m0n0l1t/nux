@@ -105,11 +105,38 @@ class InviteResponse(BaseModel):
     used_at: datetime | None
     expires_at: datetime | None
 
+    model_config = ConfigDict(from_attributes=True)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def registration_url(self) -> str:
         """Готовая ссылка на регистрацию с этим инвайтом."""
         return build_invite_link(self.code)
+
+
+class InviteSummaryResponse(BaseModel):
+    """Сводка по инвайтам вместо полного списка.
+
+    Кабинету нужны только рабочие ссылки и остаток лимита: использованные
+    ссылки уже мертвы, а список от них лишь растёт.
+    """
+
+    quota: int | None = Field(
+        None, description="Лимит неиспользованных инвайтов; None — без лимита"
+    )
+    unused: int = Field(..., description="Неиспользованных инвайтов")
+    used: int = Field(..., description="Инвайтов, уже приведших пользователя")
+    invites: list[InviteResponse] = Field(
+        default_factory=list, description="Неиспользованные инвайты (ссылки для друзей)"
+    )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def remaining(self) -> int | None:
+        """Сколько ещё инвайтов можно создать; None — лимита нет."""
+        if self.quota is None:
+            return None
+        return max(0, self.quota - self.unused)
 
 
 # ---- Admin Schemas ----

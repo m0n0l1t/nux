@@ -78,6 +78,7 @@ def fake_user():
         balance_stars=10.0,
         telegram_id=None,
         invite_code_used="SOME-CODE",
+        invite_quota=5,
     )
 
 

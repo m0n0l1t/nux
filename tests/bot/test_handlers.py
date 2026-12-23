@@ -203,14 +203,15 @@ async def test_services_list_has_pagination_for_many_items(mocker):
     assert f"{balance_module.SERVICES_PREFIX}_1" in _callbacks(markup)
 
 
-async def test_invites_list_edits_message(mocker):
-    mocker.patch.object(Message, "edit_text", AsyncMock())
+async def test_invites_list_shows_quota_and_empty_hint(mocker):
+    """Вместо пустого списка — счётчики и что делать дальше."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
     answer = mocker.patch.object(Message, "answer", AsyncMock())
     mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
     mocker.patch.object(
         invites_module.UserRepository,
         "get_by_telegram_id",
-        AsyncMock(return_value=MagicMock(id=1)),
+        AsyncMock(return_value=MagicMock(id=1, invite_quota=5)),
     )
     mocker.patch.object(
         invites_module.InviteRepository,
@@ -220,6 +221,44 @@ async def test_invites_list_edits_message(mocker):
 
     assert await invites_module._render_invites(_callback(), 0) is True
     answer.assert_not_awaited()
+
+    text = edit.await_args.args[0]
+    assert "Неиспользованных: <b>0</b>" in text
+    assert "Можно создать ещё: <b>5</b> из 5" in text
+    assert "Рабочих ссылок нет" in text
+
+
+async def test_invites_list_hides_used_links(mocker):
+    """Использованные инвайты не вываливаем списком — только счётчики."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        invites_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1, invite_quota=5)),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository,
+        "get_by_creator",
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    code="used-1", used_by_user_id=9, created_at=None, expires_at=None
+                ),
+                SimpleNamespace(
+                    code="free-1", used_by_user_id=None, created_at=None, expires_at=None
+                ),
+            ]
+        ),
+    )
+
+    assert await invites_module._render_invites(_callback(), 0) is True
+
+    text = edit.await_args.args[0]
+    assert "Неиспользованных: <b>1</b>" in text
+    assert "Можно создать ещё: <b>4</b> из 5" in text
+    assert "?invite=free-1" in text
+    assert "used-1" not in text
 
 
 async def test_create_invite_edits_message_and_has_back_button(mocker):
@@ -238,7 +277,10 @@ async def test_create_invite_edits_message_and_has_back_button(mocker):
         AsyncMock(
             return_value=[
                 SimpleNamespace(
-                    code="abc-123", used_by_user_id=None, created_at=None
+                    code="abc-123",
+                    used_by_user_id=None,
+                    created_at=None,
+                    expires_at=None,
                 )
             ]
         ),
