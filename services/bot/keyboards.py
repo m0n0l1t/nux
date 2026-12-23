@@ -5,18 +5,23 @@ from core.config import ADMIN_TG
 
 
 def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
-    """Главное меню с эмодзи"""
+    """Главное меню с эмодзи: услуги сверху, ниже оплата и приглашения."""
     kb = InlineKeyboardBuilder()
 
-    if str(tid) == ADMIN_TG:
+    is_admin = str(tid) == ADMIN_TG
+    if is_admin:
         kb.button(text="🛠 Админка", callback_data="admin_panel")
 
-    kb.button(text="💳 Пополнить", callback_data="donate")
     kb.button(text="📱 Мобильный", callback_data="vless")
     kb.button(text="💻 Компьютер", callback_data="wg")
-    kb.button(text="🎫 Инвайты", callback_data="invites")
+    kb.button(text="💳 Пополнить", callback_data="donate")
+    kb.button(text="🎫 Пригласить", callback_data="invites")
     kb.button(text="💡 Предложить идею", callback_data="feedback")
-    kb.adjust(2)
+    if is_admin:
+        # Админка не должна сдвигать пары «услуги» и «оплата/приглашения»
+        kb.adjust(1, 2, 2, 1)
+    else:
+        kb.adjust(2)
     return kb.as_markup()
 
 def get_back_kb(callback_data: str = "back_to_menu") -> InlineKeyboardMarkup:

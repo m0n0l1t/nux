@@ -74,10 +74,38 @@ def test_main_menu_keyboard_callbacks():
     # Инструкции и тарифы живут в разделах продуктов, а не в главном меню
     assert "instructions" not in _callbacks(markup)
     assert "tariffs" not in _callbacks(markup)
-    # Создание инвайта — кнопка внутри раздела «🎫 Инвайты», не в меню
+    # Создание инвайта — кнопка внутри раздела «🎫 Пригласить», не в меню
     assert "create_invite" not in _callbacks(markup)
     assert "topup" not in _callbacks(markup)
     assert "balance" not in _callbacks(markup)
+
+
+def test_main_menu_orders_services_first():
+    """Услуги — первым рядом, ниже оплата и приглашения."""
+    markup = get_main_menu_kb(tid=123456)
+
+    rows = [[button.callback_data for button in row] for row in markup.inline_keyboard]
+
+    assert rows == [
+        ["vless", "wg"],
+        ["donate", "invites"],
+        ["feedback"],
+    ]
+
+
+def test_main_menu_keeps_admin_button_on_own_row(mocker):
+    mocker.patch("services.bot.keyboards.ADMIN_TG", "424242")
+
+    markup = get_main_menu_kb(tid=424242)
+
+    rows = [[button.callback_data for button in row] for row in markup.inline_keyboard]
+
+    assert rows == [
+        ["admin_panel"],
+        ["vless", "wg"],
+        ["donate", "invites"],
+        ["feedback"],
+    ]
 
 
 def test_main_menu_has_no_admin_button_for_regular_user():
