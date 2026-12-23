@@ -137,8 +137,10 @@ button.btn-danger:disabled {
     align-items: center;
 }
 
-.external-link-row input {
+.external-link-row input,
+.external-link-row select {
     min-width: 170px;
+    max-width: 260px;
     margin: 0;
     padding: 0.5rem 0.75rem;
     border-radius: 10px;
@@ -149,7 +151,8 @@ button.btn-danger:disabled {
     color: var(--text);
 }
 
-.external-link-row input:focus {
+.external-link-row input:focus,
+.external-link-row select:focus {
     outline: none;
     border-color: var(--accent);
 }

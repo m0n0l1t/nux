@@ -774,3 +774,86 @@ async def test_admin_link_wireguard_requires_server(client, mocker, admin_header
     )
 
     assert response.status_code == 400
+
+
+async def test_admin_user_options(client, mocker, admin_headers):
+    mocker.patch.object(
+        UserRepository,
+        "list_for_options",
+        AsyncMock(
+            return_value=[
+                (1, "alice", 111),
+                (2, "bob", None),
+                (3, None, 333),
+            ]
+        ),
+    )
+
+    response = await client.get("/admin/users/options", headers=admin_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 3
+    assert body["users"][0] == {"id": 1, "username": "alice", "telegram_id": 111}
+    assert body["users"][2] == {"id": 3, "username": None, "telegram_id": 333}
+
+
+async def test_admin_user_options_requires_valid_uuid(client):
+    response = await client.get(
+        "/admin/users/options", headers={"X-Admin-UUID": "wrong"}
+    )
+
+    assert response.status_code == 403
+
+
+async def test_admin_link_by_user_id_from_dropdown(client, mocker, admin_headers):
+    """Выбор из выпадающего списка: id однозначен, без поиска по логину."""
+    user = SimpleNamespace(id=9, username="dropdown", telegram_id=None)
+    by_id = mocker.patch.object(
+        UserRepository, "get_by_id", AsyncMock(return_value=user)
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    attach = mocker.patch.object(
+        RemnawaveRepository,
+        "attach_external_user",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=30,
+                user_id=9,
+                service_type="remnawave",
+                name="nux-9-abcd",
+                expiration_date=datetime(2026, 3, 1),
+                is_active=True,
+                server_ip="https://panel.test",
+            )
+        ),
+    )
+
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "remnawave",
+            "external_id": "77",
+            "name": "nux-9-abcd",
+            "user_id": 9,
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["user_id"] == 9
+    by_id.assert_awaited_once()
+    assert by_id.await_args.args[1] == 9
+    assert attach.await_args.kwargs["panel_user_id"] == "77"
+
+
+async def test_admin_link_without_user(client, admin_headers):
+    response = await client.post(
+        "/admin/external/link",
+        json={"service_type": "remnawave", "external_id": "77", "name": "x"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 400

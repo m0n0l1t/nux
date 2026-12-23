@@ -238,6 +238,19 @@ class AdminUsersResponse(BaseModel):
     users: list[AdminUserItem]
 
 
+class AdminUserOption(BaseModel):
+    """Пользователь для выпадающего списка привязки внешнего конфига."""
+
+    id: int
+    username: str | None
+    telegram_id: int | None
+
+
+class AdminUserOptionsResponse(BaseModel):
+    total: int
+    users: list[AdminUserOption]
+
+
 class AdminServiceItem(BaseModel):
     id: int
     user_id: int
@@ -285,8 +298,13 @@ class AdminExternalLinkRequest(BaseModel):
     service_type: str = Field(..., description="wireguard или remnawave")
     external_id: str = Field(..., min_length=1, max_length=100)
     name: str = Field(..., min_length=1, max_length=255)
-    user: str = Field(
-        ..., min_length=1, max_length=100, description="Логин, Telegram ID или id пользователя"
+    user_id: int | None = Field(
+        None, gt=0, description="Внутренний id пользователя из выпадающего списка"
+    )
+    user: str | None = Field(
+        None,
+        max_length=100,
+        description="Логин, Telegram ID или id — если user_id не заполнен",
     )
     server_ip: str | None = Field(None, max_length=255, description="IP сервера Amnesia")
     link: str | None = Field(None, max_length=2000, description="Ссылка подписки Remnawave")

@@ -32,6 +32,25 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
+    async def list_for_options(
+        db: AsyncSession,
+    ) -> list[tuple[int, str | None, int | None]]:
+        """Все пользователи для выпадающего списка: id, логин, Telegram.
+
+        Без подсчёта услуг и пагинации: админ выбирает владельца из списка, а не
+        вспоминает его логин. Учётные записи без логина — в конце.
+        """
+        result = await db.execute(
+            select(User.id, User.username, User.telegram_id).order_by(
+                User.username.is_(None), User.username, User.id
+            )
+        )
+        return [
+            (user_id, username, telegram_id)
+            for user_id, username, telegram_id in result.all()
+        ]
+
+    @staticmethod
     async def create(
         db: AsyncSession,
         username: str,

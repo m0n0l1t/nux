@@ -24,6 +24,8 @@ from core.schemas import (
     AdminStatsResponse,
     AdminTopUpRequest,
     AdminUserItem,
+    AdminUserOption,
+    AdminUserOptionsResponse,
     AdminUsersResponse,
     BalanceResponse,
     InviteResponse,
@@ -235,6 +237,28 @@ async def admin_list_users(
     )
 
 
+@router.get("/users/options", response_model=AdminUserOptionsResponse)
+async def admin_user_options(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Все пользователи для выпадающего списка привязки внешнего конфига.
+
+    Отдаём только id, логин и Telegram, без пагинации и счётчиков услуг:
+    админку это не нагружает, а админу не нужно вспоминать логин вручную.
+    """
+    _check_admin(x_admin_uuid)
+
+    rows = await UserRepository.list_for_options(db)
+    return AdminUserOptionsResponse(
+        total=len(rows),
+        users=[
+            AdminUserOption(id=user_id, username=username, telegram_id=telegram_id)
+            for user_id, username, telegram_id in rows
+        ],
+    )
+
+
 @router.get("/services", response_model=AdminServicesResponse)
 async def admin_list_services(
     x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
@@ -402,7 +426,12 @@ async def admin_link_external(
     if request.service_type not in ("wireguard", "remnawave"):
         raise HTTPException(400, "Неизвестный тип услуги")
 
-    user = await _find_admin_user(db, request.user)
+    if request.user_id is not None:
+        user = await UserRepository.get_by_id(db, request.user_id)
+    elif request.user:
+        user = await _find_admin_user(db, request.user)
+    else:
+        raise HTTPException(400, "Не указан пользователь")
     if user is None:
         raise HTTPException(404, "Пользователь не найден")
 

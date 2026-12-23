@@ -476,20 +476,36 @@ function servicesNextPage() {
 
 // ========== Внешние подписки ==========
 
-function renderExternal(services, warnings) {
+function renderExternal(services, warnings, users) {
+    const hasUsers = users.length > 0;
+    const optionsTemplate = document.createDocumentFragment();
+    for (const user of users) {
+        const option = document.createElement('option');
+        option.value = String(user.id);
+        option.textContent = userOptionLabel(user);
+        optionsTemplate.appendChild(option);
+    }
+
     const rows = services.map(item => {
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.placeholder = 'Логин или Telegram ID';
+        const select = document.createElement('select');
+        select.className = 'external-user-select';
+
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = hasUsers ? 'Выберите пользователя' : 'Нет пользователей';
+        select.appendChild(placeholder);
+        // Клон шаблона: у каждой строки свой список, менять его в одном месте нельзя
+        select.appendChild(optionsTemplate.cloneNode(true));
 
         const linkBtn = document.createElement('button');
         linkBtn.className = 'btn-small';
         linkBtn.textContent = '🔗 Привязать';
-        linkBtn.onclick = () => linkExternal(item, input, linkBtn);
+        linkBtn.disabled = !hasUsers;
+        linkBtn.onclick = () => linkExternal(item, select, linkBtn);
 
         const action = document.createElement('div');
         action.className = 'external-link-row';
-        action.append(input, linkBtn);
+        action.append(select, linkBtn);
 
         return [
             serviceTypeLabel(item.service_type),
@@ -523,6 +539,11 @@ function renderExternal(services, warnings) {
         : '';
 }
 
+function userOptionLabel(user) {
+    const name = user.username || `ID ${user.id}`;
+    return user.telegram_id ? `${name} · tg:${user.telegram_id}` : name;
+}
+
 async function loadExternal() {
     setBusy('loadExternalBtn', true);
     clearError('dashboardError');
@@ -532,9 +553,13 @@ async function loadExternal() {
     if (type) params.set('service_type', type);
 
     try {
-        const data = await adminApi(`/admin/external?${params.toString()}`);
+        // Список пользователей нужен для выпадающего списка в каждой строке
+        const [options, data] = await Promise.all([
+            adminApi('/admin/users/options'),
+            adminApi(`/admin/external?${params.toString()}`),
+        ]);
         externalLoaded = true;
-        renderExternal(data.services, data.warnings);
+        renderExternal(data.services, data.warnings, options.users);
     } catch (err) {
         handleApiError(err);
     } finally {
@@ -542,16 +567,17 @@ async function loadExternal() {
     }
 }
 
-async function linkExternal(item, input, button) {
-    const query = input.value.trim();
-    if (!query) {
-        input.focus();
-        showError('dashboardError', 'Укажите логин или Telegram ID пользователя');
+async function linkExternal(item, select, button) {
+    const userId = select.value;
+    if (!userId) {
+        select.focus();
+        showError('dashboardError', 'Выберите пользователя из списка');
         return;
     }
 
+    const owner = select.options[select.selectedIndex].textContent;
     const confirmed = confirm(
-        `Привязать «${item.name}» к пользователю ${query}?\n\n` +
+        `Привязать «${item.name}» к пользователю ${owner}?\n\n` +
         'Услуга появится в его кабинете и в боте.',
     );
     if (!confirmed) return;
@@ -570,15 +596,15 @@ async function linkExternal(item, input, button) {
                 link: item.link,
                 expiration_date: item.expiration_date,
                 is_active: item.is_active,
-                user: query,
+                user_id: Number(userId),
             }),
         });
 
         // Привязанный ресурс ушёл из внешнего списка — обновляем оба раздела
         await loadServices();
         await loadExternal();
-        const owner = service.username || service.telegram_id || query;
-        $('externalInfo').textContent = `«${service.name}» привязана к ${owner}`;
+        const name = service.username || `ID ${service.user_id}`;
+        $('externalInfo').textContent = `«${service.name}» привязана к ${name}`;
     } catch (err) {
         if (err.status === 403) {
             handleApiError(err);
