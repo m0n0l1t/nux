@@ -190,6 +190,12 @@ async def lifespan(app: FastAPI):
         # Предупреждения о скором окончании подписки
         tasks.append(asyncio.create_task(run_expiry_notifier(tg_bot)))
 
+    # Удаление просроченных услуг (конфиг + подписка) работает и без бота:
+    # бот нужен только чтобы предупредить владельца после удаления.
+    from services.bot.cleanup import run_expired_cleanup
+
+    tasks.append(asyncio.create_task(run_expired_cleanup(tg_bot)))
+
     yield
 
     # Shutdown

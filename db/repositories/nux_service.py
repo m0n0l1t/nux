@@ -171,6 +171,27 @@ class ServiceRepository:
         return list(result.scalars().all())
 
     @staticmethod
+    async def get_expired(
+        db: AsyncSession, grace_hours: int = 0, now: datetime | None = None
+    ) -> list[Service]:
+        """Услуги, у которых срок истёк (с учётом грейс-периода) — на удаление.
+
+        Владелец подгружается сразу (`selectinload`): после удаления нужно
+        предупредить его в Telegram, а ленивая подгрузка в async-сессии упадёт
+        с `MissingGreenlet`. Берём услуги независимо от `is_active`: истёкший
+        срок — достаточное основание удалить и конфиг, и запись.
+        """
+        now = now or datetime.now(UTC).replace(tzinfo=None)
+        threshold = now - timedelta(hours=max(grace_hours, 0))
+        result = await db.execute(
+            select(Service)
+            .options(selectinload(Service.user))
+            .where(Service.expiration_date <= threshold)
+            .order_by(Service.expiration_date)
+        )
+        return list(result.scalars().all())
+
+    @staticmethod
     async def mark_expiry_notified(db: AsyncSession, service: Service) -> Service:
         """Запоминает, что пользователя уже предупредили о скором окончании."""
         service.expiry_notified_at = datetime.now(UTC).replace(tzinfo=None)

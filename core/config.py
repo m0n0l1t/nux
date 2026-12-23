@@ -275,6 +275,15 @@ EXPIRY_NOTICE_DAYS = int(os.getenv("EXPIRY_NOTICE_DAYS") or "3")
 # Как часто проверять сроки подписки (минуты)
 EXPIRY_NOTICE_INTERVAL_MINUTES = int(os.getenv("EXPIRY_NOTICE_INTERVAL_MINUTES") or "60")
 
+# ========== УДАЛЕНИЕ ПРОСРОЧЕННЫХ УСЛУГ ==========
+# Через сколько часов после окончания удалять конфиг/подписку (0 — сразу)
+EXPIRY_CLEANUP_GRACE_HOURS = int(os.getenv("EXPIRY_CLEANUP_GRACE_HOURS") or "0")
+
+# Как часто искать просроченные услуги для удаления (минуты)
+EXPIRY_CLEANUP_INTERVAL_MINUTES = int(
+    os.getenv("EXPIRY_CLEANUP_INTERVAL_MINUTES") or "60"
+)
+
 
 def validate_config():
     """Проверка критичных настроек"""
