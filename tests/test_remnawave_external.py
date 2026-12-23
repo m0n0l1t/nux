@@ -111,10 +111,10 @@ async def test_list_external_users_rejects_unexpected_shape(mocker):
 
     try:
         await RemnawaveRepository.list_external_users(_db_with_known([]))
-    except RuntimeError as error:
+    except TypeError as error:
         assert "Неожиданный ответ Remnawave" in str(error)
     else:  # pragma: no cover - защита от тихой ошибки
-        raise AssertionError("ожидалась RuntimeError")
+        raise AssertionError("ожидалась TypeError")
     client.aclose.assert_awaited_once()
 
 

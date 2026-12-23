@@ -50,7 +50,8 @@ def _panel_datetime(value) -> datetime | None:
         return None
     if isinstance(value, str):
         try:
-            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            # Python 3.11 принимает суффикс `Z` в fromisoformat напрямую.
+            value = datetime.fromisoformat(value)
         except ValueError:
             return None
     if not isinstance(value, datetime):
@@ -160,7 +161,8 @@ class RemnawaveRepository:
         user_id: int,
         *,
         name: str,
-        panel_user_id: str,
+        # Панель отдаёт id числом — приводим к строке при записи в БД.
+        panel_user_id: str | int,
         link: str | None = None,
         expires_at: datetime | None = None,
         is_active: bool = True,
@@ -230,7 +232,7 @@ class RemnawaveRepository:
                         if isinstance(payload, dict)
                         else type(payload).__name__
                     )
-                    raise RuntimeError(
+                    raise TypeError(
                         "Неожиданный ответ Remnawave при списке пользователей "
                         f"(поля: {keys})"
                     )
