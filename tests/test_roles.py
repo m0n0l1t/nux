@@ -8,6 +8,7 @@
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 from core.config import SUBSCRIPTION_PERIOD_DAYS
@@ -19,6 +20,7 @@ from core.roles import (
     is_lifetime_role,
     lifetime_expiration,
 )
+from db.models import Service, User
 from db.repositories import (
     RemnawaveRepository,
     ServiceRepository,
@@ -26,20 +28,20 @@ from db.repositories import (
 )
 
 
-def _service(**kwargs) -> SimpleNamespace:
+def _service(**overrides: Any) -> Service:
     """Услуга с полями, которые трогает смена роли."""
-    defaults = {
-        "id": 1,
-        "name": "конфиг",
-        "service_type": "wireguard",
-        "external_id": "client-1",
-        "expiration_date": datetime(2026, 1, 1),
-        "is_active": False,
-        "expiry_notified_at": datetime(2025, 12, 1),
-        "updated_at": None,
-    }
-    defaults.update(kwargs)
-    return SimpleNamespace(**defaults)
+    service = Service(
+        id=1,
+        name="конфиг",
+        service_type="wireguard",
+        external_id="client-1",
+        expiration_date=datetime(2026, 1, 1),
+        is_active=False,
+        expiry_notified_at=datetime(2025, 12, 1),
+    )
+    for field, value in overrides.items():
+        setattr(service, field, value)
+    return service
 
 
 def _naive_utc_now() -> datetime:
@@ -104,7 +106,7 @@ def test_extend_expiration_keeps_lifetime_service():
 
 
 async def test_set_role_lifetime_makes_services_lifetime(mocker):
-    user = SimpleNamespace(id=7, role=ROLE_USER)
+    user = User(id=7, role=ROLE_USER)
     service = _service(expiration_date=datetime(2026, 1, 1), is_active=False)
     db = AsyncMock()
 
@@ -124,7 +126,7 @@ async def test_set_role_lifetime_makes_services_lifetime(mocker):
 
 
 async def test_set_role_back_to_user_grants_standard_period(mocker):
-    user = SimpleNamespace(id=7, role=ROLE_LIFETIME)
+    user = User(id=7, role=ROLE_LIFETIME)
     service = _service(expiration_date=LIFETIME_EXPIRATION)
     db = AsyncMock()
 
@@ -145,7 +147,7 @@ async def test_set_role_back_to_user_grants_standard_period(mocker):
 
 
 async def test_set_role_syncs_remnawave_panel(mocker):
-    user = SimpleNamespace(id=7, role=ROLE_USER)
+    user = User(id=7, role=ROLE_USER)
     service = _service(service_type="remnawave", external_id="42")
     db = AsyncMock()
 
@@ -163,7 +165,7 @@ async def test_set_role_syncs_remnawave_panel(mocker):
 
 async def test_set_role_survives_panel_error(mocker):
     """Ошибка панели не отменяет роль, но попадает в предупреждения."""
-    user = SimpleNamespace(id=7, role=ROLE_USER)
+    user = User(id=7, role=ROLE_USER)
     service = _service(service_type="remnawave", external_id="42", name="моб")
     db = AsyncMock()
 
@@ -187,7 +189,7 @@ async def test_set_role_survives_panel_error(mocker):
 
 async def test_set_role_rejects_unknown_role():
     db = AsyncMock()
-    user = SimpleNamespace(id=7, role=ROLE_USER)
+    user = User(id=7, role=ROLE_USER)
 
     try:
         await UserRepository.set_role(db, user, "superuser")
