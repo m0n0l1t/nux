@@ -25,11 +25,19 @@ def _invite_line(invite) -> str:
     return f"👉 {build_invite_link(invite.code)}"
 
 
+def _quota_left(quota: int | None, unused: int) -> int | None:
+    """Сколько ещё инвайтов можно создать. None — без ограничений."""
+    if quota is None:
+        return None
+    return max(0, quota - unused)
+
+
 def _quota_line(quota: int | None, unused: int) -> str:
     """Сколько ещё неиспользованных инвайтов можно создать."""
-    if quota is None:
+    left = _quota_left(quota, unused)
+    if left is None:
         return "➕ Можно создать ещё: без ограничений"
-    return f"➕ Можно создать ещё: <b>{max(0, quota - unused)}</b> из {quota}"
+    return f"➕ Можно создать ещё: <b>{left}</b> из {quota}"
 
 
 def _share_url(link: str) -> str:
@@ -55,6 +63,8 @@ async def _render_invites(callback: CallbackQuery, page: int) -> bool:
 
     # Репозиторий уже отдаёт свежие ссылки первыми
     available = [inv for inv in invites if InviteRepository.is_available(inv)]
+    quota_left = _quota_left(user.invite_quota, len(available))
+    can_create = quota_left is None or quota_left > 0
 
     kb = InlineKeyboardBuilder()
     lines = [
@@ -74,10 +84,25 @@ async def _render_invites(callback: CallbackQuery, page: int) -> bool:
         pager = pagination_row(INVITES_PREFIX, page, total_pages)
         if pager:
             kb.row(*pager)
-    else:
+    elif can_create:
         lines += ["", "Рабочих ссылок нет — создайте инвайт."]
+    else:
+        lines += ["", "Рабочих ссылок нет, а лимит уже исчерпан."]
 
-    kb.row(InlineKeyboardButton(text="✨ Создать инвайт", callback_data="create_invite"))
+    if can_create:
+        kb.row(
+            InlineKeyboardButton(text="✨ Создать инвайт", callback_data="create_invite")
+        )
+    else:
+        # Кнопка скрыта: сервер всё равно откажет, но пусть не обещает лишнего
+        lines += [
+            "",
+            (
+                "⚠️ Лимит неиспользованных инвайтов исчерпан — "
+                "передайте уже созданные ссылки."
+            ),
+        ]
+
     kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
     await show_screen(callback, "\n".join(lines), kb.as_markup())
     return True
@@ -117,6 +142,8 @@ async def create_invite_cmd(callback: CallbackQuery):
             )
             return
         invite = await InviteRepository.create(db, user.id, None)
+        # После создания лимит мог закончиться — «Создать ещё» тогда не нужна
+        quota_left = _quota_left(user.invite_quota, len(unused) + 1)
 
     # Сразу отдаём готовую ссылку: код в ней уже подставлен.
     link = build_invite_link(invite.code)
@@ -130,7 +157,8 @@ async def create_invite_cmd(callback: CallbackQuery):
 
     kb = InlineKeyboardBuilder()
     kb.row(InlineKeyboardButton(text="📤 Отправить другу", url=_share_url(link)))
-    kb.row(InlineKeyboardButton(text="✨ Создать ещё", callback_data="create_invite"))
+    if quota_left is None or quota_left > 0:
+        kb.row(InlineKeyboardButton(text="✨ Создать ещё", callback_data="create_invite"))
     kb.row(InlineKeyboardButton(text="🎫 Мои инвайты", callback_data="invites"))
     kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
     await show_screen(callback, text, kb.as_markup())

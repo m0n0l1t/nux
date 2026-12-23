@@ -282,6 +282,65 @@ async def test_invites_list_has_create_button(mocker):
     assert {"create_invite", "back_to_menu"} <= callbacks
 
 
+async def test_invites_list_hides_create_button_when_quota_exhausted(mocker):
+    """Лимит исчерпан — кнопка создания скрыта, вместо неё подсказка."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        invites_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1, invite_quota=2)),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository,
+        "get_by_creator",
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    code="free-1", used_by_user_id=None, created_at=None, expires_at=None
+                ),
+                SimpleNamespace(
+                    code="free-2", used_by_user_id=None, created_at=None, expires_at=None
+                ),
+            ]
+        ),
+    )
+
+    assert await invites_module._render_invites(_callback(), 0) is True
+
+    callbacks = _callbacks(edit.await_args.kwargs["reply_markup"])
+    assert "create_invite" not in callbacks
+    assert "back_to_menu" in callbacks
+    text = edit.await_args.args[0]
+    assert "Можно создать ещё: <b>0</b> из 2" in text
+    assert "лимит неиспользованных инвайтов исчерпан" in text.lower()
+
+
+async def test_create_invite_hides_create_more_on_last_invite(mocker):
+    """Последний разрешённый инвайт — «Создать ещё» больше не предлагаем."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        invites_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1, invite_quota=1)),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository, "get_by_creator", AsyncMock(return_value=[])
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository,
+        "create",
+        AsyncMock(return_value=SimpleNamespace(code="abc-123")),
+    )
+
+    await invites_module.create_invite_cmd(_callback())
+
+    callbacks = _callbacks(edit.await_args.kwargs["reply_markup"])
+    assert "create_invite" not in callbacks
+    assert "invites" in callbacks
+
+
 async def test_invites_list_hides_used_links(mocker):
     """Использованные инвайты не вываливаем списком — только счётчики."""
     edit = mocker.patch.object(Message, "edit_text", AsyncMock())
