@@ -77,7 +77,7 @@ async def download_wireguard_config(
         content=config,
         media_type="text/plain",
         headers={
-            "Content-Disposition": f"attachment; filename=wireguard_{svc.name}.conf"
+            "Content-Disposition": f"attachment; filename=computer_{svc.name}.conf"
         },
     )
 

@@ -1,4 +1,4 @@
-"""NuxVLESS: подписки через Remnawave.
+"""Мобильный: подписки VLESS через Remnawave.
 
 Пользователь создаёт подписку VLESS прямо из бота, получает ссылку на
 подписку и может удалить её. Все обращения к Remnawave идут через
@@ -56,7 +56,7 @@ async def _render_list(callback: CallbackQuery, page: int) -> bool:
     if not services:
         await show_screen(
             callback,
-            "🌐 <b>NuxVLESS</b>\n\n"
+            "📱 <b>Мобильный</b>\n\n"
             "У вас нет подписок. Создайте первую через меню.",
             get_vless_options(),
         )
@@ -78,7 +78,7 @@ async def _render_list(callback: CallbackQuery, page: int) -> bool:
     kb.row(InlineKeyboardButton(text="➕ Создать подписку", callback_data="vless_create"))
     kb.row(InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu"))
 
-    text = f"🌐 <b>NuxVLESS</b>\n\nВсего подписок: <b>{len(services)}</b>"
+    text = f"📱 <b>Мобильный</b>\n\nВсего подписок: <b>{len(services)}</b>"
     if total_pages > 1:
         text += f"\nСтраница {page + 1}/{total_pages}"
     text += "\n\nВыберите подписку:"
@@ -94,7 +94,7 @@ def _detail_text(service) -> str:
     )
     status = "✅ Активна" if service.is_active else "⛔️ Неактивна"
     return (
-        f"🌐 <b>{escape(service.name)}</b>\n\n"
+        f"📱 <b>{escape(service.name)}</b>\n\n"
         f"Статус: {status}\n"
         f"⏳ Осталось дней: <b>{_expires_in(service)}</b>\n"
         f"🔗 Ссылка на подписку:\n{link}"
@@ -117,7 +117,7 @@ def _detail_kb(service) -> InlineKeyboardBuilder:
 async def show_vless_options(callback: CallbackQuery):
     await show_screen(
         callback,
-        "🌐 <b>NuxVLESS</b>\n\n"
+        "📱 <b>Мобильный</b>\n\n"
         "Подписка VLESS через Remnawave. Выберите действие:",
         get_vless_options(),
     )

@@ -1,4 +1,4 @@
-"""Тесты HTTP-раздела NuxVLESS (Remnawave). Внешний API и БД замоканы."""
+"""Тесты HTTP-раздела «Мобильный» (Remnawave). Внешний API и БД замоканы."""
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace

@@ -16,6 +16,7 @@ from services.bot.utils.navigation import (
     show_saved_screen,
     show_screen,
 )
+from services.bot.utils.summary import services_summary
 
 router = Router()
 
@@ -32,16 +33,21 @@ REGISTRATION_ERROR_TEXT = (
 
 
 def registered_screen(
-    user, tid: int, auto_registered: bool = False
+    user, tid: int, auto_registered: bool = False, summary: str = ""
 ) -> tuple[str, InlineKeyboardMarkup]:
-    """Экран авторизованного пользователя: приветствие + главное меню."""
+    """Экран авторизованного пользователя: приветствие + главное меню.
+
+    `summary` — необязательная строка-сводка по услугам над меню.
+    """
     if auto_registered:
         greeting = "✅ <b>Вы автоматически зарегистрированы как администратор!</b>\n\n"
     else:
         greeting = f"👋 <b>С возвращением, {user.username}!</b>\n\n"
+    summary_line = f"{summary}\n\n" if summary else ""
     text = (
         f"{greeting}"
         f"📅 Аккаунт создан: {user.created_at.strftime('%d.%m.%Y')}\n\n"
+        f"{summary_line}"
         f"Используйте меню ниже 👇"
     )
     return text, get_main_menu_kb(tid)
@@ -197,11 +203,13 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
             user = await _auto_register_admin(db, message)
             auto_registered = user is not None
 
-        text, markup = (
-            registered_screen(user, from_user.id, auto_registered)
-            if user
-            else auth_screen()
-        )
+        if user:
+            summary = await services_summary(db, user)
+            text, markup = registered_screen(
+                user, from_user.id, auto_registered, summary
+            )
+        else:
+            text, markup = auth_screen()
         await message.answer(text, parse_mode="HTML", reply_markup=markup)
     await state.clear()
 
@@ -251,9 +259,12 @@ async def back_to_start(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, callback.from_user.id)
-    text, markup = (
-        registered_screen(user, callback.from_user.id) if user else auth_screen()
-    )
+        if user:
+            text, markup = registered_screen(
+                user, callback.from_user.id, summary=await services_summary(db, user)
+            )
+        else:
+            text, markup = auth_screen()
     await show_screen(callback, text, markup)
     await callback.answer()
 

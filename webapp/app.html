@@ -31,9 +31,9 @@
              `app.js`, а карточки услуг умеют прыгать сразу в оплату. -->
         <nav class="cabinet-tabs" role="tablist" aria-label="Разделы кабинета">
             <button class="cabinet-tab active" type="button" role="tab"
-                    data-cabinet-tab="guard" aria-selected="true">🔐 NuxGuard<span class="cabinet-tab-badge hidden"></span></button>
+                    data-cabinet-tab="guard" aria-selected="true">💻 Компьютер<span class="cabinet-tab-badge hidden"></span></button>
             <button class="cabinet-tab" type="button" role="tab"
-                    data-cabinet-tab="vless" aria-selected="false">🌐 NuxVLESS<span class="cabinet-tab-badge hidden"></span></button>
+                    data-cabinet-tab="vless" aria-selected="false">📱 Мобильный<span class="cabinet-tab-badge hidden"></span></button>
             <button class="cabinet-tab" type="button" role="tab"
                     data-cabinet-tab="pay" aria-selected="false">💳 Оплата</button>
             <button class="cabinet-tab" type="button" role="tab"
@@ -41,20 +41,20 @@
         </nav>
 
         <section class="cabinet-panel active" data-cabinet-panel="guard" role="tabpanel">
-            <h2>NuxGuard</h2>
+            <h2>💻 Компьютер</h2>
             <div id="wgServicesList"></div>
 
-            <h3>Создать новую услугу NuxGuard</h3>
+            <h3>Создать новую услугу «Компьютер»</h3>
             <input type="text" id="wgName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
             <button id="createWgBtn" class="btn-primary">Создать</button>
             <div id="createResult"></div>
         </section>
 
         <section class="cabinet-panel" data-cabinet-panel="vless" role="tabpanel">
-            <h2>NuxVLESS</h2>
+            <h2>📱 Мобильный</h2>
             <div id="vlessServicesList"></div>
 
-            <h3>Создать новую подписку NuxVLESS</h3>
+            <h3>Создать новую подписку «Мобильный»</h3>
             <input type="text" id="vlessName" placeholder="Название (необязательно — придумаем сами)" maxlength="100">
             <button id="createVlessBtn" class="btn-primary">Создать</button>
             <div id="createVlessResult"></div>
@@ -63,8 +63,9 @@
         <section class="cabinet-panel" data-cabinet-panel="pay" role="tabpanel">
             <h2>💳 Оплата донатом</h2>
             <p class="hint">
-                Выберите тариф и услугу, переведите донат и укажите код из сообщения —
-                дни добавятся к сроку услуги после проверки.
+                Оплата считается по числу услуг: 250 ₽ за услугу за 30 дней.
+                Переведите донат и укажите код из сообщения — дни добавятся ко всем
+                вашим услугам после проверки.
             </p>
 
             <div id="donationDisabled" class="hint hidden">
@@ -72,16 +73,7 @@
             </div>
 
             <div id="donationForm" class="pay-form hidden">
-                <div class="pay-fields">
-                    <div class="pay-field">
-                        <label for="donationPlanSelect">Тариф</label>
-                        <select id="donationPlanSelect"></select>
-                    </div>
-                    <div class="pay-field">
-                        <label for="donationServiceSelect">Услуга</label>
-                        <select id="donationServiceSelect"></select>
-                    </div>
-                </div>
+                <p id="donationSummary" class="hint"></p>
 
                 <button id="donationIntentBtn" class="btn-primary" type="button">
                     Получить код для оплаты
@@ -156,78 +148,75 @@
             <h2>📖 Инструкции</h2>
 
             <div class="instructions-tabs">
-                <button class="tab-btn active" data-tab="vless" onclick="showInstructionTab('vless')">🌐 NuxVLESS</button>
-                <button class="tab-btn" data-tab="guard" onclick="showInstructionTab('guard')">🔐 NuxGuard</button>
+                <button class="tab-btn active" data-tab="vless" onclick="showInstructionTab('vless')">📱 Мобильный</button>
+                <button class="tab-btn" data-tab="guard" onclick="showInstructionTab('guard')">💻 Компьютер</button>
                 <button class="tab-btn" data-tab="payment" onclick="showInstructionTab('payment')">💳 Оплата</button>
                 <button class="tab-btn" data-tab="tips" onclick="showInstructionTab('tips')">🧭 Советы</button>
             </div>
 
             <div id="instruction-vless" class="instruction-tab active">
-                <h3>🌐 NuxVLESS</h3>
-                <h4>1. Получите подписку</h4>
+                <h3>📱 Мобильный (VLESS)</h3>
+                <p class="hint">Одна ссылка-подписка на все телефоны и планшеты: клиент сам подтягивает из неё серверы.</p>
+                <h4>1. Получите ссылку-подписку</h4>
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
-                        <div class="step-text">В разделе NuxVLESS введите название (необязательно) и нажмите «Создать»</div>
+                        <div class="step-text">В разделе «Мобильный» введите название (необязательно) и нажмите «Создать»</div>
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
-                        <div class="step-text">В карточке подписки откройте «🔗 Ссылка на подписку» и скопируйте адрес — это подписка, одна на все устройства</div>
+                        <div class="step-text">В карточке подписки откройте «🔗 Ссылка на подписку» и скопируйте адрес — это подписка, одна на все телефоны и планшеты</div>
                     </div>
                 </div>
-                <h4>2. Установите клиент</h4>
+                <h4>2. Установите клиент на телефон</h4>
                 <ul class="instruction-list">
                     <li><strong>Android:</strong> v2rayNG, NekoBox, Hiddify, v2rayTun</li>
                     <li><strong>iOS:</strong> Streisand, v2rayTun, Hiddify, V2Box</li>
-                    <li><strong>Windows:</strong> v2rayN, Nekoray, Hiddify</li>
-                    <li><strong>macOS:</strong> Hiddify, V2Box, Nekoray</li>
-                    <li><strong>Linux:</strong> Nekoray, Hiddify, v2rayA</li>
                 </ul>
-                <h4>3. Импортируйте подписку</h4>
+                <h4>3. Добавьте подписку</h4>
                 <ul class="instruction-list">
                     <li>Клиент → «Подписки» → «+» (или «Импорт из буфера обмена»)</li>
                     <li>Вставьте ссылку и нажмите «Обновить»</li>
-                    <li>Выберите любой конфиг из списка и подключитесь</li>
+                    <li>Выберите сервер из списка и подключитесь; после продления просто обновите подписку</li>
                 </ul>
                 <div class="instruction-note">
-                    <strong>Российские сайты — напрямую</strong>
+                    <strong>Правила маршрутизации</strong>
                     <ul>
-                        <li>В правилах маршрутизации добавьте <code>.ru</code>, <code>.рф</code>, <code>geoip:ru</code> и домашнюю сеть в direct (bypass)</li>
+                        <li>Отправьте <code>.ru</code>, <code>.рф</code>, <code>geoip:ru</code> и домашнюю сеть в direct (bypass) — банки и госуслуги увидят обычный IP</li>
                         <li>Остальной трафик оставьте через прокси</li>
-                        <li>Подробнее — на вкладке «🧭 Советы»</li>
+                        <li>Ссылку подписки не публикуйте: это доступ к вашему трафику</li>
+                        <li>Нужен доступ с компьютера — раздел «💻 Компьютер»</li>
                     </ul>
                 </div>
                 <h4>Ссылки</h4>
                 <ul class="instruction-list">
-                    <li><a href="https://github.com/2dust/v2rayNG" target="_blank" rel="noopener">v2rayNG</a> (Android), <a href="https://github.com/2dust/v2rayN" target="_blank" rel="noopener">v2rayN</a> (Windows)</li>
-                    <li><a href="https://github.com/MatsuriDayo/NekoBoxForAndroid" target="_blank" rel="noopener">NekoBox</a> (Android), <a href="https://github.com/MatsuriDayo/nekoray" target="_blank" rel="noopener">Nekoray</a> (Windows/Linux)</li>
-                    <li><a href="https://hiddify.com" target="_blank" rel="noopener">Hiddify</a> — Android, iOS, Windows, macOS, Linux</li>
+                    <li><a href="https://github.com/2dust/v2rayNG" target="_blank" rel="noopener">v2rayNG</a> (Android), <a href="https://github.com/MatsuriDayo/NekoBoxForAndroid" target="_blank" rel="noopener">NekoBox</a> (Android)</li>
+                    <li><a href="https://hiddify.com" target="_blank" rel="noopener">Hiddify</a> — Android, iOS</li>
                 </ul>
             </div>
 
             <div id="instruction-guard" class="instruction-tab">
-                <h3>🔐 NuxGuard (AmneziaWG)</h3>
+                <h3>💻 Компьютер (AmneziaWG)</h3>
+                <p class="hint">Файл .conf на одно устройство: AmneziaVPN маскирует трафик под обычный.</p>
                 <h4>1. Создайте конфиг</h4>
                 <div class="instruction-steps">
                     <div class="step">
                         <div class="step-number">1</div>
-                        <div class="step-text">В разделе NuxGuard нажмите «Создать» — название придумаем сами</div>
+                        <div class="step-text">В разделе «Компьютер» нажмите «Создать» — название придумаем сами</div>
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
                         <div class="step-text">Скачайте .conf кнопкой «Скачать конфиг» (в боте — «📥 Скачать конфиг»)</div>
                     </div>
                 </div>
-                <h4>2. Установите клиент</h4>
+                <h4>2. Установите AmneziaVPN</h4>
                 <ul class="instruction-list">
-                    <li><strong>Windows/macOS/Linux:</strong> AmneziaVPN</li>
-                    <li><strong>Android:</strong> AmneziaVPN или приложение AmneziaWG</li>
-                    <li><strong>iOS:</strong> AmneziaVPN из App Store</li>
+                    <li><strong>Windows, macOS, Linux:</strong> AmneziaVPN с <a href="https://amnezia.org" target="_blank" rel="noopener">amnezia.org</a></li>
                 </ul>
                 <div class="instruction-note">
                     <strong>Обычный WireGuard-клиент не подойдёт</strong>
                     <ul>
-                        <li>NuxGuard использует маскировку AmneziaWG (Jc, S1, H1…)</li>
+                        <li>Конфиг использует маскировку AmneziaWG (Jc, S1, H1…)</li>
                         <li>Официальный WireGuard эти параметры игнорирует — соединение не поднимется</li>
                     </ul>
                 </div>
@@ -235,12 +224,13 @@
                 <ul class="instruction-list">
                     <li>AmneziaVPN → «+» → «Импорт из файла»</li>
                     <li>Выберите скачанный .conf и подключитесь</li>
-                    <li>Одна подписка/конфиг — одно устройство</li>
+                    <li>Один конфиг — одно устройство: на второй компьютер создайте новый</li>
                 </ul>
-                <h4>4. Российские сайты — напрямую</h4>
+                <h4>4. Российские сайты — мимо туннеля</h4>
                 <ul class="instruction-list">
                     <li>В настройках подключения включите раздельное туннелирование (split tunneling)</li>
                     <li>Вынесите из туннеля банки, госуслуги и другие российские сервисы</li>
+                    <li>Нужен доступ с телефона — раздел «📱 Мобильный»</li>
                 </ul>
                 <h4>Ссылки</h4>
                 <ul class="instruction-list">
@@ -299,7 +289,7 @@
                 <div class="instruction-note">
                     <strong>Чего лучше не делать</strong>
                     <ul>
-                        <li>Не используйте официальный WireGuard-клиент с NuxGuard — он не понимает маскировку AmneziaWG</li>
+                        <li>Не используйте официальный WireGuard-клиент с конфигами раздела «Компьютер» — он не понимает маскировку AmneziaWG</li>
                         <li>Не берите бесплатные VPN, «ускорители» и расширения браузера — они часто собирают трафик</li>
                         <li>Не качайте клиенты со сторонних сайтов и из APK-сборок — только официальные сторы, GitHub и сайты разработчиков</li>
                         <li>Не публикуйте ссылку подписки и не передавайте .conf — это доступ к вашему трафику</li>

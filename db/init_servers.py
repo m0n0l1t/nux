@@ -1,7 +1,8 @@
 """Синхронизация таблицы `servers` со списком `SERVERS_IP_LIST` из `.env`.
 
 `ServerRepository.select_best_server` выбирает сервер для новых услуг, поэтому
-пустая таблица `servers` ломает создание NuxGuard («Нет доступных серверов»).
+пустая таблица `servers` ломает создание конфига «Компьютер» («Нет доступных
+серверов»).
 """
 
 from sqlalchemy import select
@@ -33,7 +34,7 @@ async def init_servers(db: AsyncSession) -> list[str]:
     if not ips:
         logger.warning(
             "SERVERS_IP_LIST не задан — серверы из .env не добавлены; "
-            "если таблица servers пуста, создание NuxGuard упадёт "
+            "если таблица servers пуста, создание конфига «Компьютер» упадёт "
             "с ошибкой «Нет доступных серверов»"
         )
         return []

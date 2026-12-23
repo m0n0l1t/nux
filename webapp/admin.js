@@ -229,8 +229,8 @@ function renderStats(stats) {
             'в ближайшие 3 дня',
             stats.services_expiring_soon > 0 ? 'warn' : '',
         ),
-        statCard('NuxGuard', String(stats.services_wireguard), 'активных'),
-        statCard('NuxVLESS', String(stats.services_remnawave), 'активных'),
+        statCard('Компьютер', String(stats.services_wireguard), 'активных'),
+        statCard('Мобильный', String(stats.services_remnawave), 'активных'),
     ];
 
     for (const donation of stats.donations) {
@@ -353,8 +353,8 @@ function renderPager() {
 // ========== Услуги ==========
 
 function serviceTypeLabel(type) {
-    if (type === 'wireguard') return 'NuxGuard';
-    if (type === 'remnawave') return 'NuxVLESS';
+    if (type === 'wireguard') return 'Компьютер';
+    if (type === 'remnawave') return 'Мобильный';
     return type || '—';
 }
 

@@ -130,6 +130,8 @@ async def test_cmd_start_auto_registers_admin(mocker):
         "services.bot.handlers.start.UserRepository.create_from_telegram",
         AsyncMock(return_value=admin),
     )
+    # Сводка по услугам не в фокусе этого теста — отдаём пустую строку
+    mocker.patch.object(start_module, "services_summary", AsyncMock(return_value=""))
 
     await start_module.cmd_start(message, state, _command())
 

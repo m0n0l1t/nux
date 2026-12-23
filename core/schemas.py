@@ -72,7 +72,7 @@ class WireGuardListResponse(BaseModel):
     public_key: str | None
 
 
-# ---- Remnawave (NuxVLESS) Schemas ----
+# ---- Remnawave (раздел «Мобильный») Schemas ----
 class RemnawaveCreateRequest(BaseModel):
     name: str | None = Field(
         default=None,
@@ -335,12 +335,11 @@ class DonationPlanResponse(BaseModel):
 class DonationPlansResponse(BaseModel):
     enabled: bool = Field(..., description="Настроена ли оплата через DonationAlerts")
     currency: str
+    price_per_service: float = Field(
+        0.0, description="Цена одной услуги за период подписки"
+    )
+    services_count: int = Field(0, description="Сколько услуг у пользователя")
     plans: list[DonationPlanResponse]
-
-
-class DonationIntentRequest(BaseModel):
-    service_id: int = Field(..., description="Услуга, к которой добавятся дни")
-    plan_id: str = Field(..., min_length=1, description="Тариф из /donations/plans")
 
 
 class DonationIntentResponse(BaseModel):
@@ -352,6 +351,9 @@ class DonationIntentResponse(BaseModel):
     amount: float
     currency: str
     days: int
+    all_services: bool = Field(
+        False, description="Платёж покрывает все услуги пользователя"
+    )
 
 
 class DonationStatusResponse(BaseModel):
@@ -375,7 +377,7 @@ class DonationPayStatusResponse(BaseModel):
     donation_url: str = Field(..., description="Страница донатов проекта")
     service_name: str | None = Field(None, description="Услуга, которой добавятся дни")
     service_type: str | None = Field(
-        None, description="Вид услуги: wireguard (NuxGuard) или remnawave (NuxVLESS)"
+        None, description="Вид услуги: wireguard (Компьютер) или remnawave (Мобильный)"
     )
     expiration_date: datetime | None = Field(
         None, description="Новый срок услуги после подтверждения"
@@ -385,6 +387,9 @@ class DonationPayStatusResponse(BaseModel):
 class DonationPaymentRecord(BaseModel):
     id: int
     service_id: int | None
+    all_services: bool | None = Field(
+        None, description="Платёж покрывает все услуги пользователя"
+    )
     amount: float
     currency: str
     days: int

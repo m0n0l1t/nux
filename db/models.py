@@ -92,9 +92,15 @@ class DonationPayment(Base):
     __tablename__ = "donation_payments"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    # Услуга, к которой добавить дни. NULL, если услугу успели удалить.
+    # Услуга, к которой добавить дни. NULL у новых платежей: донат покрывает
+    # все услуги пользователя (оплата по количеству услуг), а также у старых
+    # платежей, где услугу успели удалить.
     service_id: Mapped[int | None] = mapped_column(
         ForeignKey("services.id", ondelete="SET NULL"), nullable=True
+    )
+    # Платёж покрывает все услуги пользователя, а не одну выбранную.
+    all_services: Mapped[bool | None] = mapped_column(
+        Boolean, default=False, nullable=True
     )
     # Код, который пользователь вписывает в сообщение к донату
     code: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)

@@ -61,8 +61,8 @@ ORPHAN_INDEX_KEY = "admin_orphan_index"
 
 # Подписи типов сервисов в админском разделе
 SERVICE_TYPE_LABELS = {
-    "wireguard": "🔐 NuxGuard",
-    "remnawave": "🌐 Remnawave",
+    "wireguard": "💻 Компьютер",
+    "remnawave": "📱 Мобильный",
 }
 
 # Ограничение Telegram на длину текста кнопки
@@ -310,7 +310,7 @@ def _orphan_expiry_text(item: dict) -> str:
 
 
 def _orphan_button(item: dict, index: int) -> InlineKeyboardButton:
-    label = f"🔐 {_orphan_title(item)}"
+    label = f"💻 {_orphan_title(item)}"
     if len(label) > MAX_BUTTON_TEXT - 1:
         label = label[: MAX_BUTTON_TEXT - 2] + "…"
     return InlineKeyboardButton(
@@ -387,7 +387,7 @@ async def _render_orphans(
 def _orphan_text(item: dict) -> str:
     status = "✅ Активен" if item["status"] == "active" else "⛔️ Выключен"
     return (
-        f"🔐 <b>{escape(item['name'])}</b>\n\n"
+        f"💻 <b>{escape(item['name'])}</b>\n\n"
         "Клиент Amnesia без записи в базе.\n"
         f"Сервер: {escape(item['server_ip'])}\n"
         f"Протокол: {item['protocol']}\n"

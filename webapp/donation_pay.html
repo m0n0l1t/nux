@@ -314,10 +314,10 @@
         return `${esc(text)} ${esc(currency || '')}`.trim();
     }
 
-    // Вид услуги рядом с названием: Guard (WireGuard) или VLESS
+    // Вид услуги рядом с названием: «Компьютер» (WireGuard) или «Мобильный» (VLESS)
     const SERVICE_TYPE_LABELS = {
-        wireguard: 'NuxGuard',
-        remnawave: 'NuxVLESS',
+        wireguard: 'Компьютер',
+        remnawave: 'Мобильный',
     };
 
     function serviceTypeTag(type) {
@@ -372,7 +372,7 @@
                 <button class="btn ghost" type="button" data-action="copy">Скопировать</button>
             </div>
             <p class="hint">Текст сообщения: «${esc(data.message)}»</p>
-            ${data.service_name ? `<p class="hint">Дни добавятся к услуге: ` +
+            ${data.service_name ? `<p class="hint">Дни добавятся: ` +
                 `<b>${esc(data.service_name)}</b>${serviceTypeTag(data.service_type)}</p>` : ''}
             <div class="actions">
                 ${url}
@@ -387,7 +387,7 @@
         app.innerHTML = `
             <div class="icon success">&#10003;</div>
             <h1>Оплата прошла</h1>
-            <p class="lead">Донат получен, дни зачислены на услугу.</p>
+            <p class="lead">Донат получен, дни зачислены.</p>
             <dl class="summary">
                 <div><dt>Начислено дней</dt><dd>${esc(data.days)}</dd></div>
                 ${data.service_name ? `<div><dt>Услуга</dt><dd>${esc(data.service_name)}${serviceTypeTag(data.service_type)}</dd></div>` : ''}

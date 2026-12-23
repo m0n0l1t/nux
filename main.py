@@ -134,7 +134,8 @@ async def lifespan(app: FastAPI):
     await init_db()
     logger.info("✅ Database initialized")
 
-    # Серверы из SERVERS_IP_LIST — без них не выбрать сервер при создании NuxGuard.
+    # Серверы из SERVERS_IP_LIST — без них не выбрать сервер при создании конфига
+    # «Компьютер».
     async with AsyncSessionLocal() as session:
         await init_servers(session)
 

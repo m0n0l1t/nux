@@ -27,7 +27,7 @@ from services.bot.utils.navigation import (
 
 router = Router()
 
-# Префикс пагинации списка NuxGuard-конфигов
+# Префикс пагинации списка конфигов раздела «Компьютер»
 WG_LIST_PREFIX = "wg_list_page"
 
 
@@ -39,7 +39,7 @@ def _expires_in(service) -> str:
 
 
 async def _render_wg_list(callback: CallbackQuery, page: int) -> bool:
-    """Единый экран со списком NuxGuard-конфигов и пагинацией.
+    """Единый экран со списком конфигов «Компьютер» и пагинацией.
 
     Возвращает False, если пользователь не авторизован (ответ уже отправлен).
     """
@@ -55,7 +55,7 @@ async def _render_wg_list(callback: CallbackQuery, page: int) -> bool:
     if not services:
         await show_screen(
             callback,
-            "🔐 <b>NuxGuard</b>\n\n"
+            "💻 <b>Компьютер</b>\n\n"
             "У вас нет конфигов. Создайте первый через меню.",
             get_wg_options(),
         )
@@ -77,7 +77,7 @@ async def _render_wg_list(callback: CallbackQuery, page: int) -> bool:
     kb.row(InlineKeyboardButton(text="➕ Создать новый конфиг", callback_data="wg_create"))
     kb.row(InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu"))
 
-    text = f"🔐 <b>NuxGuard</b>\n\nВсего конфигов: <b>{len(services)}</b>"
+    text = f"💻 <b>Компьютер</b>\n\nВсего конфигов: <b>{len(services)}</b>"
     if total_pages > 1:
         text += f"\nСтраница {page + 1}/{total_pages}"
     text += "\n\nВыберите конфиг:"
@@ -90,7 +90,7 @@ async def show_wg_options(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await show_screen(
         callback,
-        "🔐 <b>NuxGuard</b>\n\nВыберите действие:",
+        "💻 <b>Компьютер</b>\n\nВыберите действие:",
         get_wg_options(),
     )
     await callback.answer()
@@ -128,7 +128,7 @@ async def wg_detail(callback: CallbackQuery):
             return
 
         text = (
-            f"🔐 <b>{svc.name}</b>\n"
+            f"💻 <b>{svc.name}</b>\n"
             f"⏳ Осталось дней: <b>{_expires_in(svc)}</b>"
         )
         kb = InlineKeyboardBuilder()
@@ -166,7 +166,7 @@ async def download_config(callback: CallbackQuery):
             return
         file_data = config.encode('utf-8')
         await callback.message.answer_document(
-            BufferedInputFile(file_data, filename=f"nuxguard_{callback.from_user.first_name}_{svc.name}.conf")
+            BufferedInputFile(file_data, filename=f"computer_{callback.from_user.first_name}_{svc.name}.conf")
         )
     await callback.answer("📥 Конфиг отправлен")
 

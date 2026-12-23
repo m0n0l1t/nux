@@ -8,6 +8,7 @@ from services.bot.handlers.menu import main_menu_text
 from services.bot.keyboards import get_main_menu_kb
 from services.bot.utils.db_helpers import get_db_session
 from services.bot.utils.navigation import show_saved_screen
+from services.bot.utils.summary import services_summary
 
 router = Router()
 
@@ -21,12 +22,13 @@ async def cmd_cancel(message: Message, state: FSMContext):
         return
     async with get_db_session() as db:
         user = await UserRepository.get_by_telegram_id(db, from_user.id)
+        summary = await services_summary(db, user) if user else ""
 
     if user:
         await show_saved_screen(
             state,
             message.bot,
-            main_menu_text(user),
+            main_menu_text(user, summary),
             get_main_menu_kb(from_user.id),
             fallback=message,
         )

@@ -10,10 +10,12 @@ from core.config import (
     DONATION_ALERTS_API_URL,
     DONATION_ALERTS_CLIENT_ID,
     DONATION_ALERTS_CLIENT_SECRET,
+    DONATION_ALERTS_CURRENCY,
     DONATION_ALERTS_OAUTH_URL,
     DONATION_ALERTS_REFRESH_TOKEN,
     DONATION_ALERTS_SCOPE,
-    get_donation_plan,
+    SUBSCRIPTION_PERIOD_DAYS,
+    donation_amount,
 )
 from core.logger import logger
 from db.models import DonationAlertToken, DonationPayment, DonationPaymentDonation
@@ -99,26 +101,30 @@ async def _fetch_donations(db: AsyncSession) -> list:
 class DonationRepository:
     @staticmethod
     async def create_intent(
-        db: AsyncSession, user_id: int, service_id: int, plan_id: str
+        db: AsyncSession, user_id: int, services_count: int
     ) -> DonationPayment:
-        """Создаёт (или переиспользует) платёж с кодом и суммой доната."""
-        plan = get_donation_plan(plan_id)
-        if plan is None:
-            raise ValueError("Неизвестный тариф")
+        """Создаёт (или переиспользует) платёж за все услуги пользователя.
+
+        Сумма считается по числу услуг: цена за услугу × количество. Платёж
+        покрывает все услуги сразу — после подтверждения дни добавятся каждой.
+        """
+        if services_count <= 0:
+            raise ValueError("Сначала создайте услугу")
 
         existing = await DonationRepository.get_pending(
-            db, user_id, service_id, plan["days"]
+            db, user_id, SUBSCRIPTION_PERIOD_DAYS
         )
         if existing is not None:
             return existing
 
         payment = DonationPayment(
             user_id=user_id,
-            service_id=service_id,
+            service_id=None,
+            all_services=True,
             code=generate_code(),
-            amount=plan["amount"],
-            currency=plan["currency"],
-            days=plan["days"],
+            amount=donation_amount(services_count),
+            currency=DONATION_ALERTS_CURRENCY,
+            days=SUBSCRIPTION_PERIOD_DAYS,
             status="pending",
         )
         db.add(payment)
@@ -138,14 +144,14 @@ class DonationRepository:
 
     @staticmethod
     async def get_pending(
-        db: AsyncSession, user_id: int, service_id: int, days: int
+        db: AsyncSession, user_id: int, days: int
     ) -> DonationPayment | None:
-        """Незавершённый платёж по той же услуге и тарифу, если он есть."""
+        """Незавершённый платёж за все услуги на тот же период, если он есть."""
         result = await db.execute(
             select(DonationPayment)
             .where(
                 DonationPayment.user_id == user_id,
-                DonationPayment.service_id == service_id,
+                DonationPayment.all_services.is_(True),
                 DonationPayment.days == days,
                 DonationPayment.status == "pending",
             )
@@ -397,21 +403,35 @@ class DonationRepository:
         payment.completed_at = datetime.now(UTC).replace(tzinfo=None)
         payment.credited_days = (payment.credited_days or 0) + total_days
 
-        service = None
-        if payment.service_id is not None:
-            service = await ServiceRepository.get_by_id(
-                db, payment.service_id, payment.user_id
-            )
-
-        if service is not None:
-            ServiceRepository.extend_expiration(service, total_days)
+        if payment.all_services:
+            # Платёж за все услуги: дни получает каждая услуга пользователя.
+            services = await ServiceRepository.get_by_user(db, payment.user_id)
+            if services:
+                for service in services:
+                    ServiceRepository.extend_expiration(service, total_days)
+            else:
+                logger.warning(
+                    "DonationAlerts: платёж %s подтверждён, но у пользователя %s "
+                    "нет услуг — начислять некуда",
+                    payment.id,
+                    payment.user_id,
+                )
         else:
-            # Донат пришёл, а услугу успели удалить — возвращать нечего.
-            logger.warning(
-                "DonationAlerts: платёж %s подтверждён, но услуга %s не найдена",
-                payment.id,
-                payment.service_id,
-            )
+            service = None
+            if payment.service_id is not None:
+                service = await ServiceRepository.get_by_id(
+                    db, payment.service_id, payment.user_id
+                )
+
+            if service is not None:
+                ServiceRepository.extend_expiration(service, total_days)
+            else:
+                # Донат пришёл, а услугу успели удалить — возвращать нечего.
+                logger.warning(
+                    "DonationAlerts: платёж %s подтверждён, но услуга %s не найдена",
+                    payment.id,
+                    payment.service_id,
+                )
 
         await db.commit()
         await db.refresh(payment)

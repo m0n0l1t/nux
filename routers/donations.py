@@ -12,11 +12,12 @@ from core.config import (
     DONATION_ALERTS_CURRENCY,
     DONATION_ALERTS_DONATION_URL,
     DONATION_ALERTS_ENABLED,
-    DONATION_ALERTS_PLANS,
+    DONATION_SERVICE_PRICE,
+    SUBSCRIPTION_PERIOD_DAYS,
     build_donation_message,
+    donation_amount,
 )
 from core.schemas import (
-    DonationIntentRequest,
     DonationIntentResponse,
     DonationPaymentRecord,
     DonationPayStatusResponse,
@@ -55,36 +56,53 @@ def _intent_response(payment) -> DonationIntentResponse:
         amount=payment.amount,
         currency=payment.currency,
         days=payment.days,
+        all_services=bool(payment.all_services),
     )
 
 
 @router.get("/plans", response_model=DonationPlansResponse)
-async def get_donation_plans():
-    """Тарифы оплаты через DonationAlerts: сколько денег за сколько дней."""
+async def get_donation_plans(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Условия оплаты: цена за услугу и сумма по числу услуг пользователя."""
+    services = await ServiceRepository.get_by_user(db, current_user.id)
+    count = len(services)
+    plans = []
+    if count:
+        plans.append(
+            DonationPlanResponse(
+                id=f"{SUBSCRIPTION_PERIOD_DAYS}d",
+                days=SUBSCRIPTION_PERIOD_DAYS,
+                amount=donation_amount(count),
+                currency=DONATION_ALERTS_CURRENCY,
+            )
+        )
     return DonationPlansResponse(
         enabled=DONATION_ALERTS_ENABLED,
         currency=DONATION_ALERTS_CURRENCY,
-        plans=[DonationPlanResponse(**plan) for plan in DONATION_ALERTS_PLANS],
+        price_per_service=DONATION_SERVICE_PRICE,
+        services_count=count,
+        plans=plans,
     )
 
 
 @router.post("/intent", response_model=DonationIntentResponse)
 async def create_donation_intent(
-    request: DonationIntentRequest,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Готовит платёж: код для сообщения и ссылку на страницу донатов."""
+    """Готовит платёж за все услуги: код для сообщения и ссылку на донаты."""
     if not DONATION_ALERTS_ENABLED:
         raise HTTPException(503, NOT_CONFIGURED)
 
-    service = await ServiceRepository.get_by_id(db, request.service_id, current_user.id)
-    if not service:
-        raise HTTPException(404, "Услуга не найдена")
+    services = await ServiceRepository.get_by_user(db, current_user.id)
+    if not services:
+        raise HTTPException(400, "Сначала создайте услугу")
 
     try:
         payment = await DonationRepository.create_intent(
-            db, current_user.id, service.id, request.plan_id
+            db, current_user.id, len(services)
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -156,7 +174,9 @@ async def _pay_status(db: AsyncSession, payment) -> DonationPayStatusResponse:
         days=DonationRepository.credited_days(payment),
         message=build_donation_message(payment.code),
         donation_url=DONATION_ALERTS_DONATION_URL or "",
-        service_name=service.name if service else None,
+        service_name="Все услуги"
+        if payment.all_services
+        else (service.name if service else None),
         service_type=service.service_type if service else None,
         expiration_date=service.expiration_date if service else None,
     )

@@ -9,9 +9,10 @@ from core.config import (
     DONATION_ALERTS_CURRENCY,
     DONATION_ALERTS_DONATION_URL,
     DONATION_ALERTS_ENABLED,
-    DONATION_ALERTS_PLANS,
+    DONATION_SERVICE_PRICE,
     SITE_URL,
-    get_donation_plan,
+    SUBSCRIPTION_PERIOD_DAYS,
+    donation_amount,
 )
 from db.repositories import DonationRepository, ServiceRepository, UserRepository
 from services.bot.utils.db_helpers import get_db_session
@@ -20,9 +21,7 @@ from services.bot.utils.navigation import page_from_callback, show_screen
 router = Router()
 logger = logging.getLogger(__name__)
 
-# Префиксы callback_data раздела
-PLAN_PREFIX = "donate_plan_"
-SERVICE_PREFIX = "donate_svc_"
+# Префикс callback_data проверки платежа
 CHECK_PREFIX = "donate_check_"
 
 
@@ -31,21 +30,23 @@ def _format_amount(amount: float) -> str:
     return f"{amount:g}"
 
 
-async def _render_intent(callback: CallbackQuery, db, user, service, plan) -> None:
-    """Показывает код для доната и ссылку на страницу оплаты."""
+async def _render_intent(callback: CallbackQuery, db, user, services_count: int) -> None:
+    """Показывает код для доната и ссылку на страницу оплаты.
+
+    Платёж покрывает все услуги пользователя: сумма считается по их числу, а
+    дни после подтверждения получит каждая услуга.
+    """
     try:
-        payment = await DonationRepository.create_intent(
-            db, user.id, service.id, plan["id"]
-        )
+        payment = await DonationRepository.create_intent(db, user.id, services_count)
     except ValueError as exc:
         await callback.answer(str(exc), show_alert=True)
         return
 
     text = (
         "💳 <b>Оплата через DonationAlerts</b>\n\n"
-        f"Услуга: <b>{escape(service.name)}</b>\n"
+        f"Услуг: <b>{services_count}</b> — дни добавятся каждой\n"
         f"Сумма: <b>{_format_amount(payment.amount)} {payment.currency}</b>\n"
-        f"Даёт дней: <b>{payment.days}</b>\n\n"
+        f"Даёт дней: <b>{payment.days}</b> каждой услуге\n\n"
         "1. Перейдите по ссылке и отправьте донат.\n"
         "2. В сообщении к донату укажите код (нажмите, чтобы скопировать):\n"
         f"<code>{payment.code}</code>\n\n"
@@ -77,46 +78,15 @@ async def _render_intent(callback: CallbackQuery, db, user, service, plan) -> No
 
 
 @router.callback_query(lambda c: c.data == "donate")
-async def show_donation_plans(callback: CallbackQuery):
+async def show_donation_summary(callback: CallbackQuery):
+    """Сводка оплаты: сумма считается по числу услуг пользователя."""
     if not isinstance(callback.message, Message):
         await callback.answer()
         return
-    if not DONATION_ALERTS_ENABLED or not DONATION_ALERTS_PLANS:
+    if not DONATION_ALERTS_ENABLED:
         await callback.answer(
             "Оплата через DonationAlerts пока недоступна", show_alert=True
         )
-        return
-
-    kb = InlineKeyboardBuilder()
-    for plan in DONATION_ALERTS_PLANS:
-        kb.button(
-            text=(
-                f"💳 {plan['days']} дней — "
-                f"{_format_amount(plan['amount'])} {DONATION_ALERTS_CURRENCY}"
-            ),
-            callback_data=f"{PLAN_PREFIX}{plan['id']}",
-        )
-    kb.adjust(1)
-    kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
-
-    text = (
-        "💳 <b>Оплата через DonationAlerts</b>\n\n"
-        "Выберите тариф — покажем ссылку и код для сообщения к донату.\n"
-        "Дни добавятся к услуге автоматически после проверки платежа."
-    )
-    await show_screen(callback, text, kb.as_markup())
-    await callback.answer()
-
-
-@router.callback_query(lambda c: c.data and c.data.startswith(PLAN_PREFIX))
-async def choose_plan(callback: CallbackQuery):
-    if not isinstance(callback.message, Message) or not callback.data:
-        await callback.answer()
-        return
-
-    plan = get_donation_plan(callback.data[len(PLAN_PREFIX):])
-    if plan is None:
-        await callback.answer("Тариф не найден", show_alert=True)
         return
 
     async with get_db_session() as db:
@@ -133,43 +103,37 @@ async def choose_plan(callback: CallbackQuery):
             )
             return
 
-        if len(services) > 1:
-            kb = InlineKeyboardBuilder()
-            for srv in services:
-                status_icon = "✅" if srv.is_active else "⛔️"
-                kb.button(
-                    text=f"{status_icon} {srv.name}",
-                    callback_data=f"{SERVICE_PREFIX}{plan['id']}_{srv.id}",
-                )
-            kb.adjust(1)
-            kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="donate"))
-            await show_screen(
-                callback, "🎯 К какой услуге добавить дни?", kb.as_markup()
-            )
-            await callback.answer()
-            return
+        count = len(services)
+        total = donation_amount(count)
 
-        await _render_intent(callback, db, user, services[0], plan)
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=f"💳 Получить код на {_format_amount(total)} "
+            f"{DONATION_ALERTS_CURRENCY}",
+            callback_data="donate_pay",
+        )
+    )
+    kb.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu"))
 
+    text = (
+        "💳 <b>Оплата донатом</b>\n\n"
+        f"Услуг: <b>{count}</b>\n"
+        f"Цена: <b>{_format_amount(DONATION_SERVICE_PRICE)} "
+        f"{DONATION_ALERTS_CURRENCY}</b> за услугу за {SUBSCRIPTION_PERIOD_DAYS} дней\n"
+        f"К оплате: <b>{_format_amount(total)} {DONATION_ALERTS_CURRENCY}</b>\n\n"
+        f"После проверки платежа <b>{SUBSCRIPTION_PERIOD_DAYS}</b> дней добавится "
+        "каждой услуге."
+    )
+    await show_screen(callback, text, kb.as_markup())
     await callback.answer()
 
 
-@router.callback_query(lambda c: c.data and c.data.startswith(SERVICE_PREFIX))
-async def choose_service(callback: CallbackQuery):
-    if not isinstance(callback.message, Message) or not callback.data:
+@router.callback_query(lambda c: c.data == "donate_pay")
+async def create_donation(callback: CallbackQuery):
+    """Создаёт платёж за все услуги и показывает код для доната."""
+    if not isinstance(callback.message, Message):
         await callback.answer()
-        return
-
-    # Формат: donate_svc_<plan_id>_<service_id>
-    plan_id, _, service_raw = callback.data[len(SERVICE_PREFIX):].rpartition("_")
-    plan = get_donation_plan(plan_id)
-    try:
-        service_id = int(service_raw)
-    except ValueError:
-        service_id = 0
-
-    if plan is None or service_id <= 0:
-        await callback.answer("Услуга не найдена", show_alert=True)
         return
 
     async with get_db_session() as db:
@@ -178,12 +142,15 @@ async def choose_service(callback: CallbackQuery):
             await callback.answer("Авторизуйтесь через /start", show_alert=True)
             return
 
-        service = await ServiceRepository.get_by_id(db, service_id, user.id)
-        if not service:
-            await callback.answer("Услуга не найдена", show_alert=True)
+        services = await ServiceRepository.get_by_user(db, user.id)
+        if not services:
+            await callback.answer(
+                "Сначала создайте услугу — оплачивать пока нечего",
+                show_alert=True,
+            )
             return
 
-        await _render_intent(callback, db, user, service, plan)
+        await _render_intent(callback, db, user, len(services))
 
     await callback.answer()
 
@@ -223,21 +190,33 @@ async def check_payment(callback: CallbackQuery):
             )
             return
 
+        all_services = bool(payment.all_services)
         service = None
-        if payment.service_id is not None:
+        services_count = 0
+        if all_services:
+            services = await ServiceRepository.get_by_user(db, user.id)
+            services_count = len(services)
+        elif payment.service_id is not None:
             service = await ServiceRepository.get_by_id(db, payment.service_id, user.id)
 
-    if service is not None:
+    credited = DonationRepository.credited_days(payment)
+    if all_services:
+        text = (
+            "✅ <b>Оплата получена!</b>\n\n"
+            f"Начислено дней: <b>{credited}</b> каждой услуге\n"
+            f"Услуг обновлено: <b>{services_count}</b>."
+        )
+    elif service is not None:
         expires = service.expiration_date.strftime("%d.%m.%Y")
         text = (
             "✅ <b>Оплата получена!</b>\n\n"
-            f"Начислено дней: <b>{DonationRepository.credited_days(payment)}</b>\n"
+            f"Начислено дней: <b>{credited}</b>\n"
             f"Услуга «{escape(service.name)}» действует до <b>{expires}</b>."
         )
     else:
         text = (
             "✅ <b>Оплата получена!</b>\n\n"
-            f"Начислено дней: <b>{DonationRepository.credited_days(payment)}</b>, "
+            f"Начислено дней: <b>{credited}</b>, "
             "но услуга уже удалена — напишите администратору."
         )
 

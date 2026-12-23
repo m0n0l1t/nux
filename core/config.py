@@ -45,7 +45,7 @@ AMNESIA_API_URL_TEMPLATE = os.getenv("AMNESIA_API_URL_TEMPLATE")
 AMNESIA_API_KEY = os.getenv("AMNESIA_API_KEY")
 AMNESIA_URL = os.getenv("AMNESIA_URL")
 
-# Хост, который подставляется в Endpoint файлов конфигурации NuxGuard.
+# Хост, который подставляется в Endpoint файлов конфигурации раздела «Компьютер».
 # Нужен для каскада: клиент создаётся на Amnesia, а подключается к входному серверу.
 WG_CONFIG_ENDPOINT_HOST = os.getenv("WG_CONFIG_ENDPOINT_HOST")
 
@@ -248,50 +248,16 @@ DONATION_ALERTS_ENABLED = _env_flag(
 )
 
 
-def _parse_donation_plans(raw: str) -> list[dict]:
-    """Разбирает тарифы донатов из строки вида `100:30,250:90`.
-
-    Формат: `сумма:дни` через запятую. Некорректные пары и повторы дней
-    пропускаются, чтобы одна битая настройка не ломала все тарифы.
-    """
-    plans: list[dict] = []
-    seen_days: set[int] = set()
-    for chunk in raw.split(","):
-        chunk = chunk.strip()
-        if not chunk:
-            continue
-        try:
-            amount_raw, days_raw = chunk.split(":", 1)
-            amount = float(amount_raw.strip())
-            days = int(days_raw.strip())
-        except ValueError:
-            continue
-        if amount <= 0 or days <= 0 or days in seen_days:
-            continue
-        seen_days.add(days)
-        plans.append(
-            {
-                "id": f"{days}d",
-                "days": days,
-                "amount": amount,
-                "currency": DONATION_ALERTS_CURRENCY,
-            }
-        )
-    return plans
-
-
-# Тарифы донатов: сколько денег (в валюте API) стоит сколько дней подписки.
-DONATION_ALERTS_PLANS = _parse_donation_plans(
-    os.getenv("DONATION_ALERTS_PLANS") or "100:30,250:90,450:180"
+# Цена одной услуги за период подписки (`SUBSCRIPTION_PERIOD_DAYS` дней).
+# Сумма доната считается по числу услуг пользователя: 250 ₽ за услугу за 30 дней.
+DONATION_SERVICE_PRICE = float(
+    os.getenv("DONATION_ALERTS_SERVICE_PRICE") or "250"
 )
 
 
-def get_donation_plan(plan_id: str) -> dict | None:
-    """Тариф донатов по идентификатору (`30d`, `90d`, ...)."""
-    for plan in DONATION_ALERTS_PLANS:
-        if plan["id"] == plan_id:
-            return plan
-    return None
+def donation_amount(services_count: int) -> float:
+    """Сумма доната за все услуги пользователя: цена за услугу × число услуг."""
+    return DONATION_SERVICE_PRICE * max(int(services_count), 0)
 
 
 def build_donation_message(code: str) -> str:

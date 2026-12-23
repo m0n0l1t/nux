@@ -77,17 +77,38 @@ def _reset_check_cooldown():
 
 # ---- Тарифы ----
 
-async def test_plans_returns_configured_tariffs(client):
+async def test_plans_returns_configured_tariffs(client, mocker):
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_user",
+        AsyncMock(return_value=[_service(), _service(id=4)]),
+    )
+
     response = await client.get("/donations/plans")
 
     assert response.status_code == 200
     data = response.json()
     assert isinstance(data["enabled"], bool)
     assert data["currency"]
-    assert data["plans"]
+    assert data["services_count"] == 2
     plan = data["plans"][0]
     assert {"id", "days", "amount", "currency"} <= plan.keys()
     assert plan["days"] > 0
+    # Сумма считается по числу услуг: цена за услугу × 2
+    assert plan["amount"] == data["price_per_service"] * 2
+
+
+async def test_plans_without_services_has_no_plan(client, mocker):
+    mocker.patch.object(
+        ServiceRepository, "get_by_user", AsyncMock(return_value=[])
+    )
+
+    response = await client.get("/donations/plans")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["services_count"] == 0
+    assert data["plans"] == []
 
 
 # ---- Создание платежа ----
@@ -101,16 +122,14 @@ async def test_intent_returns_code_and_link(client, mocker):
     )
     mocker.patch.object(
         ServiceRepository,
-        "get_by_id",
-        AsyncMock(return_value=_service(id=3)),
+        "get_by_user",
+        AsyncMock(return_value=[_service(id=3)]),
     )
     create = mocker.patch.object(
         DonationRepository, "create_intent", AsyncMock(return_value=_payment())
     )
 
-    response = await client.post(
-        "/donations/intent", json={"service_id": 3, "plan_id": "30d"}
-    )
+    response = await client.post("/donations/intent", json={})
 
     assert response.status_code == 200
     data = response.json()
@@ -121,28 +140,31 @@ async def test_intent_returns_code_and_link(client, mocker):
     assert data["amount"] == 100.0
     assert data["days"] == 30
     create.assert_awaited_once()
-    # user_id берётся из текущего пользователя, а не из тела запроса
+    # user_id берётся из текущего пользователя, а число услуг — из его услуг
     assert create.await_args.args[1] == 1
+    assert create.await_args.args[2] == 1
 
 
 async def test_intent_requires_existing_service(client, mocker):
     mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
-    mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock(return_value=None))
+    mocker.patch.object(
+        ServiceRepository, "get_by_user", AsyncMock(return_value=[])
+    )
     create = mocker.patch.object(DonationRepository, "create_intent", AsyncMock())
 
-    response = await client.post(
-        "/donations/intent", json={"service_id": 99, "plan_id": "30d"}
-    )
+    response = await client.post("/donations/intent", json={})
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Услуга не найдена"
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Сначала создайте услугу"
     create.assert_not_awaited()
 
 
-async def test_intent_rejects_unknown_plan(client, mocker):
+async def test_intent_rejects_create_error(client, mocker):
     mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", True)
     mocker.patch.object(
-        ServiceRepository, "get_by_id", AsyncMock(return_value=_service())
+        ServiceRepository,
+        "get_by_user",
+        AsyncMock(return_value=[_service()]),
     )
     mocker.patch.object(
         DonationRepository,
@@ -150,9 +172,7 @@ async def test_intent_rejects_unknown_plan(client, mocker):
         AsyncMock(side_effect=ValueError("Неизвестный тариф")),
     )
 
-    response = await client.post(
-        "/donations/intent", json={"service_id": 3, "plan_id": "nope"}
-    )
+    response = await client.post("/donations/intent", json={})
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Неизвестный тариф"
@@ -160,14 +180,14 @@ async def test_intent_rejects_unknown_plan(client, mocker):
 
 async def test_intent_unavailable_when_not_configured(client, mocker):
     mocker.patch.object(donations_module, "DONATION_ALERTS_ENABLED", False)
-    get_service = mocker.patch.object(ServiceRepository, "get_by_id", AsyncMock())
-
-    response = await client.post(
-        "/donations/intent", json={"service_id": 3, "plan_id": "30d"}
+    get_services = mocker.patch.object(
+        ServiceRepository, "get_by_user", AsyncMock()
     )
 
+    response = await client.post("/donations/intent", json={})
+
     assert response.status_code == 503
-    get_service.assert_not_awaited()
+    get_services.assert_not_awaited()
 
 
 # ---- Проверка платежа ----
@@ -699,6 +719,35 @@ async def test_verify_credits_bigger_donation_proportionally(mocker):
     assert result.status == "success"
     assert result.credited_days == 75
     assert db.add.call_args.args[0].days == 75
+
+
+async def test_verify_all_services_extends_every_service(mocker):
+    """Платёж за все услуги добавляет дни каждой услуге пользователя."""
+    _mock_client(mocker, [_donation(amount=250.0)])
+    mocker.patch.object(
+        DonationRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    first = _service(id=3, expiration_date=now, is_active=False)
+    second = _service(id=4, expiration_date=now, is_active=False)
+    get_services = mocker.patch.object(
+        ServiceRepository, "get_by_user", AsyncMock(return_value=[first, second])
+    )
+    db = AsyncMock()
+    db.add = MagicMock()
+
+    result = await DonationRepository.verify(
+        db, _payment(amount=250.0, all_services=True)
+    )
+
+    assert result.status == "success"
+    # 250 ₽ при цене 250 ₽ за 30 дней — ровно 30 дней
+    assert result.credited_days == 30
+    get_services.assert_awaited_once()
+    assert first.expiration_date >= now + timedelta(days=30)
+    assert second.expiration_date >= now + timedelta(days=30)
+    assert first.is_active is True
+    assert second.is_active is True
 
 
 async def test_verify_credits_late_donation_for_paid_payment(mocker):

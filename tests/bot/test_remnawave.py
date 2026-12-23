@@ -1,4 +1,4 @@
-"""Тесты раздела NuxVLESS: подписки Remnawave прямо из бота."""
+"""Тесты раздела «Мобильный»: подписки Remnawave прямо из бота."""
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace

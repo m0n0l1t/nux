@@ -1,4 +1,4 @@
-"""Репозиторий NuxGuard: дата окончания должна попадать в БД без таймзоны.
+"""Репозиторий «Компьютер»: дата окончания должна попадать в БД без таймзоны.
 
 Колонка `services.expiration_date` — `TIMESTAMP WITHOUT TIME ZONE`, а asyncpg
 не умеет писать туда aware datetime («can't subtract offset-naive and

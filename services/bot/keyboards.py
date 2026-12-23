@@ -13,8 +13,8 @@ def get_main_menu_kb(tid: int) -> InlineKeyboardMarkup:
 
     kb.button(text="🗂 Мои услуги", callback_data="my_services")
     kb.button(text="💳 Донат", callback_data="donate")
-    kb.button(text="🌐 NuxVLESS", callback_data="vless")
-    kb.button(text="🔐 NuxGuard", callback_data="wg")
+    kb.button(text="📱 Мобильный", callback_data="vless")
+    kb.button(text="💻 Компьютер", callback_data="wg")
     kb.button(text="🎫 Инвайты", callback_data="invites")
     kb.button(text="💡 Предложить идею", callback_data="feedback")
     kb.adjust(2)
@@ -27,10 +27,10 @@ def get_back_kb(callback_data: str = "back_to_menu") -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 def get_wg_options() -> InlineKeyboardMarkup:
-    """Кнопка опций накс гарда"""
+    """Кнопки раздела «Компьютер» (конфиги AmneziaWG)."""
     kb = InlineKeyboardBuilder()
     kb.button(text="➕ Создать новый конфиг", callback_data="wg_create")
-    kb.button(text="🔐 Список существующих", callback_data="wg_list")
+    kb.button(text="💻 Список существующих", callback_data="wg_list")
     kb.button(text="📖 Инструкция", callback_data="help_guard")
     kb.button(text="📋 Тарифы и цены", callback_data="tariffs")
     kb.button(text="🔙 Назад в меню", callback_data="back_to_menu")
@@ -39,7 +39,7 @@ def get_wg_options() -> InlineKeyboardMarkup:
 
 
 def get_vless_options() -> InlineKeyboardMarkup:
-    """Кнопка опций NuxVLESS (подписки Remnawave)"""
+    """Кнопки раздела «Мобильный» (подписки Remnawave)."""
     kb = InlineKeyboardBuilder()
     kb.button(text="➕ Создать подписку", callback_data="vless_create")
     kb.button(text="📋 Мои подписки", callback_data="vless_list")

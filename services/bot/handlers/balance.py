@@ -11,7 +11,8 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from core.config import (
     DONATION_ALERTS_CURRENCY,
     DONATION_ALERTS_ENABLED,
-    DONATION_ALERTS_PLANS,
+    DONATION_SERVICE_PRICE,
+    SUBSCRIPTION_PERIOD_DAYS,
 )
 from db.repositories import (
     ServiceManager,
@@ -130,8 +131,8 @@ async def service_detail(callback: CallbackQuery):
 
         # Собираем информацию
         type_names = {
-            'wireguard': '🔐 NuxGuard (WireGuard)',
-            'remnawave': '🌐 NuxVLESS (Remnawave)',
+            'wireguard': '💻 Компьютер (AmneziaWG)',
+            'remnawave': '📱 Мобильный (VLESS)',
         }
         type_display = type_names.get(service.service_type, service.service_type)
 
@@ -197,23 +198,22 @@ async def show_tariffs(callback: CallbackQuery):
     if not isinstance(callback.message, Message):
         await callback.answer()
         return
-    donation_available = bool(DONATION_ALERTS_ENABLED and DONATION_ALERTS_PLANS)
+    donation_available = DONATION_ALERTS_ENABLED
     text = (
         "📋 <b>Тарифы NuxClub</b>\n\n"
-        "🔐 <b>NuxGuard (WireGuard)</b>\n"
+        "💻 <b>Компьютер (AmneziaWG)</b>\n"
         "• Безлимитный тариф\n"
         "• Без ограничений по трафику\n\n"
-        "🌐 <b>NuxVLESS (Remnawave)</b>\n"
+        "📱 <b>Мобильный (VLESS)</b>\n"
         "• Подписка VLESS по запросу\n\n"
         "💳 <b>Оплата донатом</b>\n"
     )
     if donation_available:
-        for plan in DONATION_ALERTS_PLANS:
-            text += (
-                f"• {plan['days']} дней — "
-                f"{plan['amount']:g} {DONATION_ALERTS_CURRENCY}\n"
-            )
-        text += "Дни добавляются к выбранной услуге."
+        text += (
+            f"• {SUBSCRIPTION_PERIOD_DAYS} дней — "
+            f"{DONATION_SERVICE_PRICE:g} {DONATION_ALERTS_CURRENCY} за услугу\n"
+        )
+        text += "Сумма считается по числу ваших услуг."
     else:
         text += "Временно недоступна — обратитесь к администратору."
     kb = InlineKeyboardBuilder()

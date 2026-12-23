@@ -381,14 +381,14 @@ async def test_orphan_attach_reports_repository_error(mocker):
     )
     mocker.patch(
         "services.bot.handlers.admin.WireGuardRepository.attach_external_client",
-        AsyncMock(side_effect=ValueError("У пользователя уже есть NuxGuard")),
+        AsyncMock(side_effect=ValueError("У пользователя уже есть конфиг «Компьютер»")),
     )
     state = _attach_state(_wg_orphan())
     message = _attach_message("petya")
 
     await admin_module.orphan_attach(message, state)
 
-    assert "уже есть NuxGuard" in message.answer.await_args.args[0]
+    assert "уже есть конфиг «Компьютер»" in message.answer.await_args.args[0]
     message.bot.edit_message_text.assert_not_awaited()
 
 

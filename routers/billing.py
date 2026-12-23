@@ -41,6 +41,6 @@ async def get_tariffs():
         },
         "remnawave": {
             "price_stars": 0,
-            "description": "NuxVLESS — подписка VLESS через Remnawave (оформляется в боте)"
+            "description": "Мобильный — подписка VLESS через Remnawave (оформляется в боте)"
         }
     }

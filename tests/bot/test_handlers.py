@@ -1,6 +1,6 @@
 """Тесты бота. Telegram и БД не используются — всё через моки."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -18,6 +18,7 @@ from services.bot.keyboards import (
     get_vless_options,
     get_wg_options,
 )
+from services.bot.utils import summary as summary_module
 
 HANDLER_MODULES = [
     handlers.admin,
@@ -129,7 +130,7 @@ def test_vless_options_keyboard():
 
 
 async def test_guard_help_returns_to_guard_section(mocker):
-    """Инструкция NuxGuard встроена в раздел: есть возврат в NuxGuard."""
+    """Инструкция «Компьютер» встроена в раздел: есть возврат в раздел."""
     edit = mocker.patch.object(Message, "edit_text", AsyncMock())
 
     await handlers.instructions.help_guard(_callback())
@@ -165,6 +166,16 @@ def test_main_menu_text_contains_user():
 
     assert "nux" in text
     assert "⭐" not in text
+
+
+def test_main_menu_text_appends_summary():
+    """Сводка по услугам попадает в шапку меню, если передана."""
+    user = SimpleNamespace(username="nux")
+
+    text = main_menu_text(user, "📦 Услуг: <b>1</b> · ⏳ осталось: <b>5</b> дн.")
+
+    assert "Услуг: <b>1</b>" in text
+    assert main_menu_text(user) != text
 
 
 # ---- Меню зациклены: списки редактируют сообщение, а не шлют новые ----
@@ -533,3 +544,52 @@ async def test_start_payload_invalid_invite(mocker):
 
     assert ok is False
     assert "инвайт" in text.lower()
+
+
+# ---- Сводка в шапке: число услуг и дни до ближайшего окончания ----
+
+def _summary_service(is_active: bool, expiring_in_days: int = 5) -> SimpleNamespace:
+    return SimpleNamespace(
+        is_active=is_active,
+        expiration_date=datetime.now() + timedelta(days=expiring_in_days),
+    )
+
+
+async def _summary_of(mocker, services) -> str:
+    mocker.patch.object(
+        summary_module.ServiceRepository,
+        "get_by_user",
+        AsyncMock(return_value=services),
+    )
+    return await summary_module.services_summary(AsyncMock(), SimpleNamespace(id=1))
+
+
+async def test_services_summary_without_services(mocker):
+    assert await _summary_of(mocker, []) == "📦 Услуг пока нет"
+
+
+async def test_services_summary_all_inactive(mocker):
+    text = await _summary_of(mocker, [_summary_service(False), _summary_service(False)])
+
+    assert "Услуг: <b>2</b>" in text
+    assert "все отключены" in text
+
+
+async def test_services_summary_reports_overdue(mocker):
+    text = await _summary_of(mocker, [_summary_service(True, -1)])
+
+    assert "Услуг: <b>1</b>" in text
+    assert "просроченные" in text
+
+
+async def test_services_summary_shows_nearest_expiration(mocker):
+    """Дни считаем по самому близкому сроку среди активных услуг."""
+    text = await _summary_of(
+        mocker,
+        [_summary_service(True, 10), _summary_service(True, 20), _summary_service(False)],
+    )
+
+    assert "Услуг: <b>3</b>" in text
+    assert "осталось" in text
+    # 10 дней округляются вниз до 9 — точное число не фиксируем
+    assert "<b>20</b>" not in text

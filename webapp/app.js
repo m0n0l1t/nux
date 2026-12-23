@@ -602,19 +602,19 @@
         }
     }
 
-    // ========== NuxGuard ==========
+    // ========== Компьютер (AmneziaWG) ==========
 
     async function loadWireGuard() {
         try {
             const services = await apiCall('/wireguard');
             donationServices.wireguard = services;
             updateTabBadge('guard', services);
-            renderDonationServices();
+            loadDonationPlans().catch(() => {});
             const container = document.getElementById('wgServicesList');
             container.innerHTML = '';
 
             if (!services.length) {
-                container.innerHTML = '<p>Нет услуг NuxGuard. Создайте первую.</p>';
+                container.innerHTML = '<p>Пока нет конфигов. Создайте первый.</p>';
                 return;
             }
 
@@ -641,7 +641,7 @@
                             const url = URL.createObjectURL(blob);
                             const a = document.createElement('a');
                             a.href = url;
-                            a.download = `nuxguard_${escapeHtml(s.name)}.conf`;
+                            a.download = `computer_${escapeHtml(s.name)}.conf`;
                             a.click();
                             URL.revokeObjectURL(url);
                         } else {
@@ -669,7 +669,7 @@
                 const payBtn = document.createElement('button');
                 payBtn.className = 'small';
                 payBtn.textContent = '💳 Оплатить';
-                payBtn.onclick = () => openPaymentFor(s.id);
+                payBtn.onclick = () => openPaymentFor();
 
                 const actions = document.createElement('div');
                 actions.className = 'wg-service-actions';
@@ -712,19 +712,19 @@
         }
     }
 
-    // ========== NuxVLESS ==========
+    // ========== Мобильный (VLESS) ==========
 
     async function loadVless() {
         try {
             const services = await apiCall('/remnawave');
             donationServices.remnawave = services;
             updateTabBadge('vless', services);
-            renderDonationServices();
+            loadDonationPlans().catch(() => {});
             const container = document.getElementById('vlessServicesList');
             container.innerHTML = '';
 
             if (!services.length) {
-                container.innerHTML = '<p>Нет подписок NuxVLESS. Создайте первую.</p>';
+                container.innerHTML = '<p>Пока нет подписок. Создайте первую.</p>';
                 return;
             }
 
@@ -755,7 +755,7 @@
                 const payBtn = document.createElement('button');
                 payBtn.className = 'small';
                 payBtn.textContent = '💳 Оплатить';
-                payBtn.onclick = () => openPaymentFor(s.id);
+                payBtn.onclick = () => openPaymentFor();
 
                 const actions = document.createElement('div');
                 actions.className = 'wg-service-actions';
@@ -893,14 +893,11 @@
 
     // ========== Оплата донатом ==========
 
-    // Услуги для выбора: их уже грузят загрузчики NuxGuard и NuxVLESS,
-    // поэтому отдельные запросы не нужны.
+    // Услуги для сводки и истории: их уже грузят загрузчики «Компьютера» и
+    // «Мобильного», поэтому отдельные запросы не нужны.
     let donationServices = { wireguard: [], remnawave: [] };
     let donationPayments = [];
     let currentDonationIntent = null;
-    // Услуга, выбранная кнопкой «Оплатить» в карточке: список мог ещё не
-    // отрисоваться, тогда выбор применится в renderDonationServices.
-    let pendingDonationServiceId = null;
 
     const DONATION_STATUS_LABELS = {
         success: '✅ Зачислен',
@@ -912,15 +909,15 @@
         return Number(amount).toFixed(2).replace(/\.?0+$/, '');
     }
 
-    /** Услуги обоих видов с подписью типа — для выбора, сводки и истории. */
+    /** Услуги обоих видов с подписью типа — для сводки и истории. */
     function taggedDonationServices() {
         return [
-            ...donationServices.wireguard.map(s => ({ ...s, kind: 'NuxGuard' })),
-            ...donationServices.remnawave.map(s => ({ ...s, kind: 'NuxVLESS' })),
+            ...donationServices.wireguard.map(s => ({ ...s, kind: 'Компьютер' })),
+            ...donationServices.remnawave.map(s => ({ ...s, kind: 'Мобильный' })),
         ];
     }
 
-    /** Название услуги вместе с типом: «Рабочая (NuxGuard)». */
+    /** Название услуги вместе с типом: «Рабочая (Компьютер)». */
     function serviceLabel(service) {
         return service.kind ? `${service.name} (${service.kind})` : service.name;
     }
@@ -932,59 +929,11 @@
             .find(service => String(service.id) === String(serviceId)) || null;
     }
 
-    /** Перерисовывает выбор услуги: NuxGuard и NuxVLESS вместе. */
-    function renderDonationServices() {
-        const select = document.getElementById('donationServiceSelect');
-        if (!select) return;
-
-        const previous = select.value;
-        const services = taggedDonationServices();
-
-        if (!services.length) {
-            select.innerHTML = '<option value="">Сначала создайте услугу</option>';
-            return;
-        }
-
-        // Тип пишем рядом с названием: в общем списке Guard и VLESS идут вперемешку
-        select.innerHTML = services.map(s => {
-            const left = s.days_left > 0
-                ? `осталось ${s.days_left} дн.`
-                : 'срок истёк';
-            return `<option value="${s.id}">` +
-                `${escapeHtml(`${serviceLabel(s)} — ${left}`)}</option>`;
-        }).join('');
-
-        // Выбор не сбрасываем: пользователь мог уже настроить оплату
-        if (services.some(s => String(s.id) === previous)) {
-            select.value = previous;
-        }
-
-        // Кнопка «Оплатить» в карточке могла сработать раньше, чем пришли услуги
-        if (pendingDonationServiceId) {
-            if (services.some(s => String(s.id) === pendingDonationServiceId)) {
-                select.value = pendingDonationServiceId;
-            }
-            pendingDonationServiceId = null;
-        }
-
-        // История могла отрисоваться раньше услуг — дополняем названия
-        if (donationPayments.length) renderDonationHistory();
-    }
-
     /**
-     * Открывает вкладку оплаты с уже выбранной услугой.
-     * Так кнопка «💳 Оплатить» в карточке ведёт сразу к тарифам.
+     * Открывает вкладку оплаты.
+     * Так кнопка «💳 Оплатить» в карточке ведёт сразу к оплате.
      */
-    function openPaymentFor(serviceId) {
-        const value = String(serviceId);
-        pendingDonationServiceId = value;
-
-        const select = document.getElementById('donationServiceSelect');
-        if (select && [...select.options].some(option => option.value === value)) {
-            select.value = value;
-            pendingDonationServiceId = null;
-        }
-
+    function openPaymentFor() {
         showCabinetTab('pay');
 
         // Карточка могла быть внизу страницы — возвращаем к началу вкладок
@@ -999,21 +948,28 @@
 
         try {
             const data = await apiCall('/donations/plans');
-            const plans = data.plans || [];
-            const enabled = Boolean(data.enabled) && plans.length > 0;
+            const count = Number(data.services_count || 0);
+            const plan = (data.plans || [])[0];
+            const enabled = Boolean(data.enabled) && Boolean(plan) && count > 0;
 
             form.classList.toggle('hidden', !enabled);
             disabled.classList.toggle('hidden', enabled);
-            if (!enabled) return;
+            if (!enabled) {
+                if (data.enabled) {
+                    disabled.textContent = 'Сначала создайте услугу — оплачивать пока нечего.';
+                }
+                return;
+            }
 
-            document.getElementById('donationPlanSelect').innerHTML = plans.map(plan =>
-                `<option value="${escapeHtml(plan.id)}">` +
-                `${plan.days} дней — ${formatAmount(plan.amount)} ${escapeHtml(plan.currency)}` +
-                '</option>'
-            ).join('');
+            const summary = document.getElementById('donationSummary');
+            if (summary) {
+                summary.textContent =
+                    `У вас услуг: ${count}. К оплате ${formatAmount(plan.amount)} ` +
+                    `${plan.currency} за ${plan.days} дней — дни добавятся каждой услуге.`;
+            }
         } catch (err) {
             form.classList.add('hidden');
-            disabled.textContent = `Не удалось загрузить тарифы: ${err.message}`;
+            disabled.textContent = `Не удалось загрузить условия оплаты: ${err.message}`;
             disabled.classList.remove('hidden');
         }
     }
@@ -1023,12 +979,12 @@
         return apiCall(`/donations/intent/${paymentId}/check`, { method: 'POST' });
     }
 
-    function renderDonationIntent(intent, service) {
+    function renderDonationIntent(intent) {
         currentDonationIntent = intent;
 
         document.getElementById('donationIntent').classList.remove('hidden');
         document.getElementById('donationService').textContent =
-            service ? serviceLabel(service) : '—';
+            intent.all_services ? 'Все услуги' : '—';
         document.getElementById('donationCode').textContent = intent.code;
         document.getElementById('donationAmount').textContent =
             `${formatAmount(intent.amount)} ${intent.currency}`;
@@ -1052,27 +1008,19 @@
     }
 
     async function startDonation() {
-        const planId = document.getElementById('donationPlanSelect').value;
-        const serviceId = Number(document.getElementById('donationServiceSelect').value);
         const error = document.getElementById('donationError');
 
         error.textContent = '';
         error.classList.add('hidden');
-
-        if (!planId || !serviceId) {
-            error.textContent = 'Выберите тариф и услугу';
-            error.classList.remove('hidden');
-            return;
-        }
 
         setLoading('donationIntentBtn', true);
 
         try {
             const intent = await apiCall('/donations/intent', {
                 method: 'POST',
-                body: JSON.stringify({ service_id: serviceId, plan_id: planId }),
+                body: JSON.stringify({}),
             });
-            renderDonationIntent(intent, findDonationService(serviceId));
+            renderDonationIntent(intent);
         } catch (err) {
             error.textContent = err.message;
             error.classList.remove('hidden');
@@ -1133,11 +1081,14 @@
             const days = payment.credited_days ?? payment.days;
             const created = new Date(payment.created_at).toLocaleString('ru-RU');
             const service = findDonationService(payment.service_id);
+            const target = payment.all_services
+                ? 'все услуги'
+                : (service ? serviceLabel(service) : '');
 
             div.innerHTML = `
                 <strong>${formatAmount(payment.amount)} ${escapeHtml(payment.currency)}</strong>
                 <span class="pay-tag">${escapeHtml(status)}</span><br>
-                ${days} дней${service ? ` · ${escapeHtml(serviceLabel(service))}` : ''}<br>
+                ${days} дней${target ? ` · ${escapeHtml(target)}` : ''}<br>
                 <span class="hint">${escapeHtml(created)}</span>
             `;
 

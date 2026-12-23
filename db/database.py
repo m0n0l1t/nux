@@ -118,6 +118,7 @@ DONATION_PAYMENTS_DDL = (
     " id SERIAL PRIMARY KEY,"
     " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
     " service_id INTEGER REFERENCES services(id) ON DELETE SET NULL,"
+    " all_services BOOLEAN,"
     " code VARCHAR(32) NOT NULL UNIQUE,"
     " amount DOUBLE PRECISION NOT NULL,"
     " currency VARCHAR(10) NOT NULL,"
@@ -145,6 +146,9 @@ async def ensure_donation_payments_table():
         await _add_sqlite_column_if_missing(
             "donation_payments", "credited_days", "INTEGER"
         )
+        await _add_sqlite_column_if_missing(
+            "donation_payments", "all_services", "BOOLEAN"
+        )
         return
 
     async with engine.begin() as conn:
@@ -160,6 +164,14 @@ async def ensure_donation_payments_table():
             text(
                 "ALTER TABLE donation_payments "
                 "ADD COLUMN IF NOT EXISTS credited_days INTEGER"
+            )
+        )
+        # Признак «оплата за все услуги» появился с переходом на расчёт по
+        # количеству услуг
+        await conn.execute(
+            text(
+                "ALTER TABLE donation_payments "
+                "ADD COLUMN IF NOT EXISTS all_services BOOLEAN"
             )
         )
 
