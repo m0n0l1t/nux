@@ -1,11 +1,12 @@
 """Тесты RemnawaveRepository: создание/удаление подписки и сборка имени."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
+import pytest
 
 from core.config import REMNAWAVE_SUB_URL
 from db.models import Service
@@ -139,4 +140,70 @@ async def test_delete_logs_panel_error_but_removes_db_row(mocker):
     await RemnawaveRepository.delete(db, cast(Service, service))
 
     deleted.assert_awaited_once()
+    client.aclose.assert_awaited_once()
+
+
+async def test_update_panel_expiration_uses_numeric_id(mocker):
+    """Срок в панели ставится через `PATCH /users` с числовым `id`."""
+    client = _panel_client(mocker)
+    client.patch = AsyncMock(
+        return_value=MagicMock(is_success=True, status_code=200)
+    )
+
+    await RemnawaveRepository.update_panel_expiration(
+        "26", datetime(2026, 1, 1, tzinfo=UTC)
+    )
+
+    call = client.patch.await_args
+    assert call.args[0] == "/users"
+    assert call.kwargs["json"]["id"] == 26
+    assert call.kwargs["json"]["expireAt"] == "2026-01-01T00:00:00Z"
+    assert "uuid" not in call.kwargs["json"]
+    client.aclose.assert_awaited_once()
+
+
+async def test_update_panel_expiration_sends_uuid_for_old_panels(mocker):
+    """Если `external_id` — не число, шлём его как `uuid`."""
+    client = _panel_client(mocker)
+    client.patch = AsyncMock(
+        return_value=MagicMock(is_success=True, status_code=200)
+    )
+
+    await RemnawaveRepository.update_panel_expiration("uuid-5", datetime(2026, 1, 2))
+
+    client.patch.assert_awaited_once()
+    payload = client.patch.await_args.kwargs["json"]
+    assert payload["uuid"] == "uuid-5"
+    assert "id" not in payload
+    assert payload["expireAt"] == "2026-01-02T00:00:00Z"
+
+
+async def test_update_panel_expiration_raises_on_rejection(mocker):
+    """Ошибку панели пробрасываем — вызывающий сам решает, что делать."""
+    client = _panel_client(mocker)
+    rejected = MagicMock(is_success=False, status_code=403, text="forbidden")
+    rejected.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "forbidden",
+        request=httpx.Request("PATCH", "https://panel.test/api/users"),
+        response=httpx.Response(403),
+    )
+    client.patch = AsyncMock(return_value=rejected)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await RemnawaveRepository.update_panel_expiration("26", datetime(2026, 1, 1))
+
+    client.aclose.assert_awaited_once()
+
+
+async def test_update_panel_expiration_reports_both_identifiers_rejected(mocker):
+    """Если панель отклонила и `id`, и `uuid`, ошибка всё равно видна."""
+    client = _panel_client(mocker)
+    client.patch = AsyncMock(
+        return_value=MagicMock(is_success=False, status_code=422, text="bad id")
+    )
+
+    with pytest.raises(RuntimeError):
+        await RemnawaveRepository.update_panel_expiration("26", datetime(2026, 1, 1))
+
+    assert client.patch.await_count == 2
     client.aclose.assert_awaited_once()

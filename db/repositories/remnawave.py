@@ -69,6 +69,14 @@ def _panel_user_active(user: dict) -> bool:
     return bool(user.get("isActive", True))
 
 
+def _panel_id(value: str | int) -> int | None:
+    """Числовой id пользователя панели; None, если значение — не число."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class RemnawaveRepository:
     @staticmethod
     async def create(
@@ -263,6 +271,53 @@ class RemnawaveRepository:
             await client.aclose()
 
         return external
+
+    @staticmethod
+    async def update_panel_expiration(
+        external_id: str | int, expires_at: datetime
+    ) -> None:
+        """Ставит пользователю панели новый срок (`expireAt`).
+
+        Панель принимает идентификатор по-разному: в API 3.x это числовой `id`,
+        в прежних версиях — `uuid`. Пробуем `id`, при отказе — `uuid`, чтобы
+        метод работал с обеими версиями. Ошибку пробрасываем: вызывающий сам
+        решает, считать ли её критичной.
+        """
+        expire = expires_at
+        if expire.tzinfo is None:
+            expire = expire.replace(tzinfo=UTC)
+        expire_at = expire.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+        candidates: list[dict] = []
+        numeric_id = _panel_id(external_id)
+        if numeric_id is not None:
+            candidates.append({"id": numeric_id, "expireAt": expire_at})
+        candidates.append({"uuid": str(external_id), "expireAt": expire_at})
+
+        client = _panel_client()
+        last_error: Exception | None = None
+        try:
+            for payload in candidates:
+                response = await client.patch("/users", json=payload)
+                if response.is_success:
+                    logger.info(
+                        "Remnawave: обновлён срок пользователя %s", external_id
+                    )
+                    return
+                # 400/404/422 — идентификатор не того типа: пробуем следующий
+                if response.status_code not in (400, 404, 422):
+                    response.raise_for_status()
+                last_error = RuntimeError(
+                    f"HTTP {response.status_code}: {response.text[:200]}"
+                )
+        finally:
+            await client.aclose()
+
+        if last_error is not None:
+            raise last_error
+        raise RuntimeError(
+            f"Не удалось обновить срок пользователя Remnawave {external_id}"
+        )
 
     @staticmethod
     async def delete(db: AsyncSession, service: Service):

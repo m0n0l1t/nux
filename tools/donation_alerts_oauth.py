@@ -129,11 +129,17 @@ async def _check() -> None:
 
 
 async def _exchange(code: str, redirect_uri: str) -> dict:
+    client_id = DONATION_ALERTS_CLIENT_ID
+    client_secret = DONATION_ALERTS_CLIENT_SECRET
+    if not (client_id and client_secret):
+        raise SystemExit(
+            "Не заданы DONATION_ALERTS_CLIENT_ID / DONATION_ALERTS_CLIENT_SECRET"
+        )
     try:
         return await exchange_code(
             code=code,
-            client_id=DONATION_ALERTS_CLIENT_ID,
-            client_secret=DONATION_ALERTS_CLIENT_SECRET,
+            client_id=client_id,
+            client_secret=client_secret,
             oauth_url=DONATION_ALERTS_OAUTH_URL,
             redirect_uri=redirect_uri,
         )
