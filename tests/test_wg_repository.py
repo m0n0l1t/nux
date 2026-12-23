@@ -7,8 +7,10 @@ offset-aware datetimes»), поэтому репозиторий обязан о
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
+from db.models import Server, Service
 from db.repositories import ServerRepository, ServiceRepository, WireGuardRepository
 from services.amnezia.models_amnesia import CreateClientRequest
 
@@ -221,7 +223,7 @@ async def test_sync_server_config_stores_backup_data(mocker):
     )
     db = AsyncMock()
 
-    await WireGuardRepository.sync_server_config(db, server, client)
+    await WireGuardRepository.sync_server_config(db, cast(Server, server), client)
 
     assert server.config_data["public_key"] == "E" * 43 + "="
     assert server.config_data["listen_port"] == 37108
@@ -238,7 +240,7 @@ async def test_sync_server_config_survives_api_error(mocker):
     server = SimpleNamespace(ip="10.0.0.5", config_data=None, updated_at=None)
     db = AsyncMock()
 
-    await WireGuardRepository.sync_server_config(db, server, client)
+    await WireGuardRepository.sync_server_config(db, cast(Server, server), client)
 
     assert server.config_data is None
     db.commit.assert_not_awaited()
@@ -262,7 +264,7 @@ async def test_build_config_uses_service_server(mocker):
         ),
     )
 
-    text = await WireGuardRepository.build_config(AsyncMock(), service)
+    text = await WireGuardRepository.build_config(AsyncMock(), cast(Service, service))
 
     assert "Endpoint = 9.9.9.9:4443" in text
     assert "H1 = 1342440977-1775568289" in text
