@@ -7,6 +7,9 @@
  */
 
 const ADMIN_KEY_STORAGE = 'nuxAdminKey';
+// Скрытые столбцы таблиц: { раздел: [заголовки] }. Лежит в sessionStorage
+// рядом с ключом — настройки не должны переживать закрытие вкладки.
+const COLUMNS_STORAGE = 'nuxAdminColumns';
 const PAGE_SIZE = 50;
 
 let adminKey = '';
@@ -134,6 +137,10 @@ function logout() {
     servicesOffset = 0;
     servicesTotal = 0;
     externalLoaded = false;
+    // Скрытые столбцы — часть настроек этой сессии, вслед за ключом убираем и их
+    columnPrefs = {};
+    openColumnsMenus.clear();
+    sessionStorage.removeItem(COLUMNS_STORAGE);
 
     $('adminKeyInput').value = '';
     $('userSearch').value = '';
@@ -261,14 +268,155 @@ function renderStats(stats) {
 
 // ========== Таблицы ==========
 
+/** Куда рисуется таблица раздела и её меню столбцов. */
+const TABLE_SECTIONS = {
+    services: { wrap: 'servicesWrap', columns: 'servicesColumns' },
+    servers: { wrap: 'serversWrap', columns: 'serversColumns' },
+    external: { wrap: 'externalWrap', columns: 'externalColumns' },
+    users: { wrap: 'usersWrap', columns: 'usersColumns' },
+    notices: { wrap: 'noticesWrap', columns: 'noticesColumns' },
+};
+
+/** Открытые меню столбцов — чтобы обновление данных их не закрывало. */
+const openColumnsMenus = new Set();
+
+function loadColumnPrefs() {
+    try {
+        const parsed = JSON.parse(sessionStorage.getItem(COLUMNS_STORAGE) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+let columnPrefs = loadColumnPrefs();
+
+function saveColumnPrefs() {
+    try {
+        sessionStorage.setItem(COLUMNS_STORAGE, JSON.stringify(columnPrefs));
+    } catch {
+        // Приватный режим: настройки просто не запомнятся
+    }
+}
+
+function hiddenColumns(section) {
+    const list = columnPrefs[section];
+    return Array.isArray(list) ? list : [];
+}
+
+function isColumnHidden(section, header) {
+    return hiddenColumns(section).includes(header);
+}
+
+/** Сколько столбцов останется видно, если спрятать `header`. */
+function visibleColumnsAfter(section, headers, header) {
+    return headers.filter(name => name !== header && !isColumnHidden(section, name)).length;
+}
+
+function setColumnHidden(section, header, hidden) {
+    const hiddenList = hiddenColumns(section).filter(name => name !== header);
+    if (hidden) hiddenList.push(header);
+    if (hiddenList.length) {
+        columnPrefs = { ...columnPrefs, [section]: hiddenList };
+    } else {
+        const rest = { ...columnPrefs };
+        delete rest[section];
+        columnPrefs = rest;
+    }
+    saveColumnPrefs();
+}
+
+function clearColumns(section) {
+    const rest = { ...columnPrefs };
+    delete rest[section];
+    columnPrefs = rest;
+    saveColumnPrefs();
+}
+
+/** Прячет/показывает столбец в готовой таблице, не перезапрашивая данные. */
+function applyColumnVisibility(table, section) {
+    if (!table) return;
+    for (const cell of table.querySelectorAll('[data-col]')) {
+        cell.classList.toggle('hidden-col', isColumnHidden(section, cell.dataset.col));
+    }
+}
+
+/**
+ * Меню выбора столбцов раздела.
+ *
+ * Галочки сняты — столбец скрыт: ячейки получают класс `hidden-col` сразу в
+ * готовой таблице, а выбор запоминается в sessionStorage и переживает
+ * обновление данных.
+ */
+function makeColumnsMenu(section, table, headers) {
+    const details = document.createElement('details');
+    details.className = 'columns-bar';
+    details.open = openColumnsMenus.has(section);
+    details.ontoggle = () => {
+        if (details.open) openColumnsMenus.add(section);
+        else openColumnsMenus.delete(section);
+    };
+
+    const summary = document.createElement('summary');
+    details.appendChild(summary);
+
+    const updateSummary = () => {
+        const hiddenCount = headers.filter(name => isColumnHidden(section, name)).length;
+        summary.textContent = hiddenCount
+            ? `📊 Столбцы (скрыто: ${hiddenCount})`
+            : '📊 Столбцы';
+    };
+    updateSummary();
+
+    const panel = document.createElement('div');
+    panel.className = 'columns-panel';
+
+    const boxes = [];
+    for (const header of headers) {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = !isColumnHidden(section, header);
+        box.onchange = () => {
+            // Последний столбец не прячем: пустая таблица ничего не объяснит
+            if (!box.checked && visibleColumnsAfter(section, headers, header) === 0) {
+                box.checked = true;
+                return;
+            }
+            setColumnHidden(section, header, !box.checked);
+            applyColumnVisibility(table, section);
+            updateSummary();
+        };
+        label.append(box, document.createTextNode(header));
+        panel.appendChild(label);
+        boxes.push({ box, header });
+    }
+
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'btn-small';
+    reset.textContent = '↺ Сбросить';
+    reset.onclick = () => {
+        clearColumns(section);
+        for (const { box } of boxes) box.checked = true;
+        applyColumnVisibility(table, section);
+        updateSummary();
+    };
+    panel.appendChild(reset);
+
+    details.appendChild(panel);
+    return details;
+}
+
 /**
  * Собирает таблицу из ячеек.
  *
  * Строки выводятся через `textContent` (логины приходят от пользователей,
  * вставлять их как HTML нельзя). Ячейка-элемент DOM (например, кнопка)
- * добавляется как есть.
+ * добавляется как есть. Каждая ячейка получает `data-col` с заголовком: по
+ * нему меню столбцов прячет колонку без перерисовки таблицы.
  */
-function makeTable(headers, rows, emptyText) {
+function makeTable(headers, rows, emptyText, section) {
     if (!rows.length) {
         const empty = document.createElement('p');
         empty.className = 'empty-row';
@@ -283,6 +431,7 @@ function makeTable(headers, rows, emptyText) {
     for (const header of headers) {
         const th = document.createElement('th');
         th.textContent = header;
+        th.dataset.col = header;
         headRow.appendChild(th);
     }
 
@@ -293,20 +442,33 @@ function makeTable(headers, rows, emptyText) {
     const tbody = document.createElement('tbody');
     for (const row of rows) {
         const tr = document.createElement('tr');
-        for (const cell of row) {
+        row.forEach((cell, index) => {
             const td = document.createElement('td');
+            td.dataset.col = headers[index];
             if (cell instanceof Node) {
                 td.appendChild(cell);
             } else {
                 td.textContent = cell;
             }
             tr.appendChild(td);
-        }
+        });
         tbody.appendChild(tr);
     }
     table.appendChild(tbody);
 
+    applyColumnVisibility(table, section);
     return table;
+}
+
+/**
+ * Рисует таблицу раздела вместе с меню столбцов.
+ * `extra` — дополнительные элементы под таблицей (предупреждения).
+ */
+function mountTable(section, headers, rows, emptyText, extra = []) {
+    const { wrap, columns } = TABLE_SECTIONS[section];
+    const table = makeTable(headers, rows, emptyText, section);
+    $(wrap).replaceChildren(table, ...extra);
+    $(columns).replaceChildren(makeColumnsMenu(section, table, headers));
 }
 
 function renderServers(servers) {
@@ -317,8 +479,11 @@ function renderServers(servers) {
         server.api_url || '—',
     ]);
 
-    $('serversWrap').replaceChildren(
-        makeTable(['IP', 'Услуги', 'Статус', 'Amnesia API'], rows, 'Серверов пока нет'),
+    mountTable(
+        'servers',
+        ['IP', 'Услуги', 'Статус', 'Amnesia API'],
+        rows,
+        'Серверов пока нет',
     );
 }
 
@@ -352,15 +517,14 @@ function renderUsers(users) {
         ];
     });
 
-    $('usersWrap').replaceChildren(
-        makeTable(
-            [
-                'ID', 'Логин', 'Telegram', 'Админ', 'Роль',
-                'Услуги (активн./всего)', 'Инвайт', 'Создан', 'Действие',
-            ],
-            rows,
-            'Ничего не найдено',
-        ),
+    mountTable(
+        'users',
+        [
+            'ID', 'Логин', 'Telegram', 'Админ', 'Роль',
+            'Услуги (активн./всего)', 'Инвайт', 'Создан', 'Действие',
+        ],
+        rows,
+        'Ничего не найдено',
     );
 }
 
@@ -445,12 +609,11 @@ function renderServices(services) {
         ];
     });
 
-    $('servicesWrap').replaceChildren(
-        makeTable(
-            ['ID', 'Владелец', 'Тип', 'Название', 'Осталось', 'Сервер', 'Действие'],
-            rows,
-            'Услуг не найдено',
-        ),
+    mountTable(
+        'services',
+        ['ID', 'Владелец', 'Тип', 'Название', 'Осталось', 'Сервер', 'Действие'],
+        rows,
+        'Услуг не найдено',
     );
 }
 
@@ -576,13 +739,7 @@ function renderExternal(services, warnings, users) {
         ];
     });
 
-    const children = [
-        makeTable(
-            ['Тип', 'Название', 'Сервер', 'Действует до', 'Статус', 'Детали', 'Действие'],
-            rows,
-            'Непривязанных подписок не найдено',
-        ),
-    ];
+    const children = [];
 
     if (warnings && warnings.length) {
         const warn = document.createElement('p');
@@ -591,7 +748,14 @@ function renderExternal(services, warnings, users) {
         children.push(warn);
     }
 
-    $('externalWrap').replaceChildren(...children);
+    mountTable(
+        'external',
+        ['Тип', 'Название', 'Сервер', 'Действует до', 'Статус', 'Детали', 'Действие'],
+        rows,
+        'Непривязанных подписок не найдено',
+        children,
+    );
+
     $('externalInfo').textContent = services.length
         ? `Найдено непривязанных: ${services.length}`
         : '';
@@ -764,12 +928,11 @@ function renderNotices(notices) {
             : '—',
     ]);
 
-    $('noticesWrap').replaceChildren(
-        makeTable(
-            ['Дата', 'Заголовок', 'Текст', 'Telegram'],
-            rows,
-            'Объявлений пока не было',
-        ),
+    mountTable(
+        'notices',
+        ['Дата', 'Заголовок', 'Текст', 'Telegram'],
+        rows,
+        'Объявлений пока не было',
     );
 }
 

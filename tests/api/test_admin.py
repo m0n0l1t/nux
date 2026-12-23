@@ -263,6 +263,10 @@ async def test_admin_page_serves_html(client):
     # Переключатель темы: скрипт общий, кнопка на странице
     assert "data-theme-toggle" in response.text
     assert "/static/theme.js" in response.text
+    # Скрытие столбцов таблиц: контейнеры меню в разметке, настройки — в sessionStorage
+    assert "usersColumns" in response.text
+    assert "nuxAdminColumns" in response.text
+    assert ".hidden-col" in inside_style
 
 
 async def test_admin_page_hidden_without_key(client):

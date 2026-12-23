@@ -87,6 +87,74 @@
     padding: 0.5rem 0 1rem;
 }
 
+/* Скрытые столбцы (переключатель «Столбцы») */
+.admin-table th.hidden-col,
+.admin-table td.hidden-col {
+    display: none;
+}
+
+/* Меню выбора видимых столбцов */
+.columns-bar-wrap {
+    margin-bottom: 0.5rem;
+}
+
+.columns-bar summary {
+    display: inline-block;
+    padding: 0.4rem 0.8rem;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    background: var(--surface-muted);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+}
+
+.columns-bar summary::-webkit-details-marker {
+    display: none;
+}
+
+.columns-bar summary:hover,
+.columns-bar[open] summary {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.columns-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-muted);
+    font-size: 0.85rem;
+}
+
+.columns-panel label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.columns-panel input {
+    width: auto;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.columns-panel .btn-small {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+}
+
 /* Поиск и фильтры */
 .users-controls {
     display: flex;

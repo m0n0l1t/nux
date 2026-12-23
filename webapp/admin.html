@@ -55,6 +55,8 @@
                 <span id="noticeResult" class="hint hidden"></span>
             </div>
         </div>
+        <!-- Меню «Столбцы» рисует admin.js: скрывает выбранные колонки -->
+        <div id="noticesColumns" class="columns-bar-wrap"></div>
         <div id="noticesWrap" class="table-wrap"></div>
 
         <h3>Услуги</h3>
@@ -67,6 +69,7 @@
             </select>
             <button id="searchServicesBtn" class="btn-small">Найти</button>
         </div>
+        <div id="servicesColumns" class="columns-bar-wrap"></div>
         <div id="servicesWrap" class="table-wrap"></div>
         <div class="pager">
             <button id="servicesPrevBtn" class="btn-small">← Назад</button>
@@ -75,6 +78,7 @@
         </div>
 
         <h3>Серверы</h3>
+        <div id="serversColumns" class="columns-bar-wrap"></div>
         <div id="serversWrap" class="table-wrap"></div>
 
         <h3>Внешние подписки</h3>
@@ -92,6 +96,7 @@
             </select>
             <button id="loadExternalBtn" class="btn-small">🔄 Загрузить</button>
         </div>
+        <div id="externalColumns" class="columns-bar-wrap"></div>
         <div id="externalWrap" class="table-wrap"></div>
         <div class="pager">
             <span id="externalInfo" class="hint"></span>
@@ -102,6 +107,7 @@
             <input type="text" id="userSearch" placeholder="Поиск: логин, инвайт или Telegram ID">
             <button id="searchBtn" class="btn-small">Найти</button>
         </div>
+        <div id="usersColumns" class="columns-bar-wrap"></div>
         <div id="usersWrap" class="table-wrap"></div>
         <div class="pager">
             <button id="prevPageBtn" class="btn-small">← Назад</button>

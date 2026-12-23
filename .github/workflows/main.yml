@@ -55,7 +55,54 @@ jobs:
             git fetch --prune origin
             git checkout -f -B ${{ github.ref_name }} origin/${{ github.ref_name }}
             git --no-pager log --oneline -1
-            docker compose down
-            docker compose up -d --build
+
+            # Сборка идёт ДО остановки контейнеров. Раньше было
+            # `docker compose down`, затем `up -d --build`: упавшая сборка
+            # оставляла сервис выключенным, и Cloudflare отдавал 521.
+            docker compose build
+
+            # Перезапуск уже собранных контейнеров; --remove-orphans убирает
+            # сервисы, удалённые из compose-файла.
+            docker compose up -d --remove-orphans
+
+            # Ждём, пока все сервисы перейдут в running. Не дождались —
+            # падаем громко с логами, а не молчим с лежащим сайтом.
+            missing=""
+            for attempt in $(seq 1 12); do
+              missing=""
+              for svc in caddy db fastapi_app; do
+                docker compose ps --status running --services | grep -qx "$svc" || missing="$missing $svc"
+              done
+              if [ -z "$missing" ]; then
+                break
+              fi
+              echo "Ожидание запуска:$missing"
+              sleep 5
+            done
+            if [ -n "$missing" ]; then
+              echo "Контейнеры не поднялись:$missing"
+              docker compose ps
+              docker compose logs --tail=50 caddy fastapi_app || true
+              exit 1
+            fi
+
+            # Проверяем, что Caddy отвечает с самого сервера: так 521
+            # (Cloudflare не достучался до origin) ловится до релиза.
+            # Без `|| echo 000`: при неудачном запросе curl сам печатает 000,
+            # склейка давала "000000" и проверка ниже его пропускала.
+            domain=$(grep -m1 '^DOMAIN_NAME=' .env.server | cut -d= -f2- | tr -d '\r')
+            if [ -n "$domain" ] && command -v curl >/dev/null 2>&1; then
+              code=$(curl -sk -o /dev/null -w '%{http_code}' \
+                --resolve "$domain:443:127.0.0.1" "https://$domain/" 2>/dev/null || true)
+              echo "Локальная проверка $domain: HTTP $code"
+              case "$code" in
+                ""|000|5*)
+                  echo "Caddy не отвечает на $domain"
+                  docker compose logs --tail=50 caddy
+                  exit 1
+                  ;;
+              esac
+            fi
+
             docker image prune -f
             docker compose ps
