@@ -1,6 +1,7 @@
 from .admin_stats import AdminStatsRepository
 from .donation import DonationRepository
 from .donation_token import DonationTokenRepository
+from .feedback import FeedbackRepository
 from .invite import InviteRepository
 from .notification import NotificationRepository
 from .nux_service import ServiceRepository
@@ -15,6 +16,7 @@ __all__ = [
     "AdminStatsRepository",
     "DonationRepository",
     "DonationTokenRepository",
+    "FeedbackRepository",
     "InviteRepository",
     "NotificationRepository",
     "PaymentRepository",

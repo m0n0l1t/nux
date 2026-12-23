@@ -17,6 +17,7 @@ from db.database import (
     ensure_donation_payment_donations_table,
     ensure_donation_payments_table,
     ensure_expiry_notified_column,
+    ensure_feedbacks_table,
     ensure_invites_table,
     ensure_notifications_tables,
     ensure_users_admin_column,
@@ -151,6 +152,8 @@ async def lifespan(app: FastAPI):
     await ensure_users_admin_column()
     # Объявления админа: кабинет на сайте и рассылка в Telegram
     await ensure_notifications_tables()
+    # Предложения по улучшению сервиса из бота
+    await ensure_feedbacks_table()
 
     tasks: list[asyncio.Task] = []
     tg_bot = None

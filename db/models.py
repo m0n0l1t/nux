@@ -42,6 +42,9 @@ class User(Base):
     donation_payments = relationship(
         "DonationPayment", back_populates="user", cascade="all, delete-orphan"
     )
+    feedbacks = relationship(
+        "Feedback", back_populates="user", cascade="all, delete-orphan"
+    )
 
 class Invite(Base):
     __tablename__ = "invites"
@@ -238,3 +241,25 @@ class NotificationRead(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
     read_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)
+
+
+class Feedback(Base):
+    """Предложение по улучшению сервиса из бота.
+
+    Пользователь пишет идею текстом в разделе «💡 Предложить идею»: текст
+    сохраняется здесь и сразу уходит администратору в Telegram. Раздел
+    «💡 Идеи» в админке бота показывает накопленные предложения, чтобы
+    мгновенное сообщение не потерялось в переписке; кнопка «✅ Обработано»
+    переводит `status` в `processed`.
+    """
+    __tablename__ = "feedbacks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    # `new` — предложение ещё не разобрано, `processed` — обработано админом
+    status: Mapped[str] = mapped_column(String(20), default="new")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utc_now)
+
+    user = relationship("User", back_populates="feedbacks")

@@ -316,3 +316,32 @@ async def ensure_notifications_tables():
                 "ON notification_reads (user_id)"
             )
         )
+
+
+# Предложения по улучшению сервиса из бота. Миграции в `.gitignore`, поэтому
+# таблицу создаём на старте, как и остальные новые.
+FEEDBACKS_DDL = (
+    "CREATE TABLE IF NOT EXISTS feedbacks ("
+    " id SERIAL PRIMARY KEY,"
+    " user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+    " message TEXT NOT NULL,"
+    " status VARCHAR(20) NOT NULL DEFAULT 'new',"
+    " created_at TIMESTAMP NOT NULL"
+    ")"
+)
+
+
+async def ensure_feedbacks_table():
+    """Создаёт `feedbacks`, если её ещё нет."""
+    if engine.dialect.name == "sqlite":
+        # `create_all` уже создаёт таблицу с нужными колонками.
+        return
+
+    async with engine.begin() as conn:
+        await conn.execute(text(FEEDBACKS_DDL))
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_feedbacks_user_id "
+                "ON feedbacks (user_id)"
+            )
+        )

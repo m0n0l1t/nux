@@ -25,6 +25,7 @@ HANDLER_MODULES = [
     handlers.cancel,
     handlers.chat_member,
     handlers.donations,
+    handlers.feedback,
     handlers.instructions,
     handlers.invites,
     handlers.menu,
@@ -65,11 +66,14 @@ def test_main_menu_keyboard_callbacks():
         "donate",
         "vless",
         "wg",
-        "instructions",
         "invites",
-        "create_invite",
-        "tariffs",
+        "feedback",
     } <= _callbacks(markup)
+    # Инструкции и тарифы живут в разделах продуктов, а не в главном меню
+    assert "instructions" not in _callbacks(markup)
+    assert "tariffs" not in _callbacks(markup)
+    # Создание инвайта — кнопка внутри раздела «🎫 Инвайты», не в меню
+    assert "create_invite" not in _callbacks(markup)
     assert "topup" not in _callbacks(markup)
     assert "balance" not in _callbacks(markup)
 
@@ -103,13 +107,44 @@ def test_back_keyboard_custom_callback():
 def test_wg_options_keyboard():
     markup = get_wg_options()
 
-    assert {"wg_create", "wg_list", "back_to_menu"} == _callbacks(markup)
+    assert {
+        "wg_create",
+        "wg_list",
+        "help_guard",
+        "tariffs",
+        "back_to_menu",
+    } == _callbacks(markup)
 
 
 def test_vless_options_keyboard():
     markup = get_vless_options()
 
-    assert {"vless_create", "vless_list", "back_to_menu"} == _callbacks(markup)
+    assert {
+        "vless_create",
+        "vless_list",
+        "help_vless",
+        "tariffs",
+        "back_to_menu",
+    } == _callbacks(markup)
+
+
+async def test_guard_help_returns_to_guard_section(mocker):
+    """Инструкция NuxGuard встроена в раздел: есть возврат в NuxGuard."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+
+    await handlers.instructions.help_guard(_callback())
+
+    callbacks = _callbacks(edit.await_args.kwargs["reply_markup"])
+    assert {"wg", "instructions"} <= callbacks
+
+
+async def test_vless_help_returns_to_vless_section(mocker):
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+
+    await handlers.instructions.help_vless(_callback())
+
+    callbacks = _callbacks(edit.await_args.kwargs["reply_markup"])
+    assert {"vless", "instructions"} <= callbacks
 
 
 def test_service_actions_keyboard_offers_donation_only():
@@ -226,6 +261,25 @@ async def test_invites_list_shows_quota_and_empty_hint(mocker):
     assert "Неиспользованных: <b>0</b>" in text
     assert "Можно создать ещё: <b>5</b> из 5" in text
     assert "Рабочих ссылок нет" in text
+
+
+async def test_invites_list_has_create_button(mocker):
+    """Создание инвайта доступно из раздела «🎫 Инвайты», а не из меню."""
+    edit = mocker.patch.object(Message, "edit_text", AsyncMock())
+    mocker.patch.object(invites_module, "get_db_session", return_value=_async_ctx(AsyncMock()))
+    mocker.patch.object(
+        invites_module.UserRepository,
+        "get_by_telegram_id",
+        AsyncMock(return_value=MagicMock(id=1, invite_quota=5)),
+    )
+    mocker.patch.object(
+        invites_module.InviteRepository, "get_by_creator", AsyncMock(return_value=[])
+    )
+
+    assert await invites_module._render_invites(_callback(), 0) is True
+
+    callbacks = _callbacks(edit.await_args.kwargs["reply_markup"])
+    assert {"create_invite", "back_to_menu"} <= callbacks
 
 
 async def test_invites_list_hides_used_links(mocker):

@@ -4,6 +4,7 @@ from . import (
     cancel,
     chat_member,
     donations,
+    feedback,
     instructions,
     invites,
     menu,
@@ -23,5 +24,6 @@ def register_all_handlers(dp):
     dp.include_router(instructions.router)
     dp.include_router(invites.router)
     dp.include_router(cancel.router)
+    dp.include_router(feedback.router)
     dp.include_router(admin.router)
     dp.include_router(chat_member.router)

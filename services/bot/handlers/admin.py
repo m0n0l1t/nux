@@ -23,11 +23,13 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from core.config import is_admin_telegram_id
 from core.utils import days_left
 from db.repositories import (
+    FeedbackRepository,
     ServiceManager,
     ServiceRepository,
     UserRepository,
     WireGuardRepository,
 )
+from db.repositories.feedback import STATUS_NEW
 from services.bot.states import AdminState
 from services.bot.utils.db_helpers import get_db_session
 from services.bot.utils.navigation import (
@@ -48,6 +50,9 @@ ADMIN_CONFIGS_PREFIX = "admin_configs_page"
 
 # Префикс пагинации списка бесхозных конфигов
 ADMIN_ORPHANS_PREFIX = "admin_orphans_page"
+
+# Префикс пагинации списка предложений по улучшению сервиса
+ADMIN_FEEDBACK_PREFIX = "admin_feedback_page"
 
 # Ключи FSM-данных списка бесхозных конфигов
 ORPHANS_KEY = "admin_orphans"
@@ -71,6 +76,7 @@ def get_admin_menu_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="🗂 Конфиги", callback_data="admin_configs")
     kb.button(text="🧹 Лишние", callback_data="admin_orphans")
+    kb.button(text="💡 Идеи", callback_data="admin_feedback")
     kb.adjust(2)
     kb.row(InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu"))
     return kb.as_markup()
@@ -458,6 +464,112 @@ async def _find_user(db, query: str):
     return await UserRepository.get_by_username(db, query)
 
 
+# ---- Предложения по улучшению (идеи) ----
+
+def _feedback_icon(feedback) -> str:
+    """Иконка статуса идеи: новая или уже разобрана."""
+    return "🆕" if feedback.status == STATUS_NEW else "✅"
+
+
+def _feedback_label(feedback) -> str:
+    """Кнопка списка идей: статус, начало текста и автор."""
+    snippet = " ".join((feedback.message or "").split())
+    owner = getattr(getattr(feedback, "user", None), "username", None)
+    label = f"{_feedback_icon(feedback)} {snippet}"
+    if owner:
+        label += f" · @{owner}"
+    if len(label) > MAX_BUTTON_TEXT - 1:
+        label = label[: MAX_BUTTON_TEXT - 2] + "…"
+    return label
+
+
+async def _render_admin_feedback(callback: CallbackQuery, page: int) -> bool:
+    """Список предложений по улучшению сервиса с пагинацией.
+
+    Возвращает False, если пользователь не администратор (ответ уже отправлен).
+    """
+    if not await _ensure_admin(callback):
+        return False
+
+    async with get_db_session() as db:
+        feedbacks = await FeedbackRepository.list_recent(db)
+
+    kb = InlineKeyboardBuilder()
+    if not feedbacks:
+        kb.row(InlineKeyboardButton(text="🔙 В админку", callback_data="admin_panel"))
+        await show_screen(
+            callback,
+            "💡 <b>Идеи</b>\n\nПредложений пока нет.",
+            kb.as_markup(),
+        )
+        return True
+
+    page_feedback, page, total_pages = paginate(feedbacks, page)
+    for feedback in page_feedback:
+        kb.row(
+            InlineKeyboardButton(
+                text=_feedback_label(feedback),
+                callback_data=f"admin_feedback_item_{feedback.id}",
+            )
+        )
+
+    pager = pagination_row(ADMIN_FEEDBACK_PREFIX, page, total_pages)
+    if pager:
+        kb.row(*pager)
+    kb.row(InlineKeyboardButton(text="🔄 Обновить", callback_data="admin_feedback"))
+    kb.row(InlineKeyboardButton(text="🔙 В админку", callback_data="admin_panel"))
+
+    new_count = sum(1 for item in feedbacks if item.status == STATUS_NEW)
+    text = (
+        "💡 <b>Идеи</b>\n\n"
+        f"Всего: <b>{len(feedbacks)}</b>\n"
+        f"Новых: <b>{new_count}</b>"
+    )
+    if total_pages > 1:
+        text += f"\nСтраница {page + 1}/{total_pages}"
+    text += "\n\nВыберите предложение:"
+    await show_screen(callback, text, kb.as_markup())
+    return True
+
+
+async def _render_admin_feedback_card(
+    callback: CallbackQuery, feedback_id: int
+) -> bool:
+    """Карточка идеи: полный текст и кнопка «Обработано»."""
+    if not await _ensure_admin(callback):
+        return False
+
+    async with get_db_session() as db:
+        feedback = await FeedbackRepository.get_by_id_with_user(db, feedback_id)
+
+    if not feedback:
+        await callback.answer("Предложение не найдено", show_alert=True)
+        return False
+
+    created = (
+        feedback.created_at.strftime("%d.%m.%Y %H:%M") if feedback.created_at else "—"
+    )
+    status = "🆕 Новое" if feedback.status == STATUS_NEW else "✅ Обработано"
+    text = (
+        f"💡 <b>Предложение #{feedback.id}</b>\n\n"
+        f"От: {escape(_owner_text(feedback))}\n"
+        f"Статус: {status}\n"
+        f"Создано: {created}\n\n"
+        f"{escape(feedback.message or '')}"
+    )
+
+    kb = InlineKeyboardBuilder()
+    if feedback.status == STATUS_NEW:
+        kb.button(
+            text="✅ Обработано",
+            callback_data=f"admin_feedback_done_{feedback.id}",
+        )
+    kb.button(text="🔙 К идеям", callback_data="admin_feedback")
+    kb.adjust(1)
+    await show_screen(callback, text, kb.as_markup())
+    return True
+
+
 # ---- Обработчики ----
 
 @router.message(Command("admin"))
@@ -760,3 +872,60 @@ async def orphan_attach(message: Message, state: FSMContext):
     kb.row(InlineKeyboardButton(text="🔙 В админку", callback_data="admin_panel"))
     await show_saved_screen(state, message.bot, text, kb.as_markup(), fallback=message)
     await state.clear()
+
+
+# ---- Идеи: список и отметка об обработке ----
+
+@router.callback_query(lambda c: c.data == "admin_feedback")
+async def list_admin_feedback(callback: CallbackQuery):
+    if await _render_admin_feedback(callback, 0):
+        await callback.answer()
+
+
+@router.callback_query(
+    lambda c: c.data and c.data.startswith(f"{ADMIN_FEEDBACK_PREFIX}_")
+)
+async def list_admin_feedback_page(callback: CallbackQuery):
+    if not callback.data:
+        await callback.answer()
+        return
+    if await _render_admin_feedback(callback, page_from_callback(callback.data)):
+        await callback.answer()
+
+
+@router.callback_query(
+    lambda c: c.data
+    and c.data.startswith("admin_feedback_item_")
+    and c.data[len("admin_feedback_item_"):].isdigit()
+)
+async def admin_feedback_item(callback: CallbackQuery):
+    if not isinstance(callback.message, Message) or not callback.data:
+        await callback.answer()
+        return
+    if await _render_admin_feedback_card(callback, page_from_callback(callback.data)):
+        await callback.answer()
+
+
+@router.callback_query(
+    lambda c: c.data
+    and c.data.startswith("admin_feedback_done_")
+    and c.data[len("admin_feedback_done_"):].isdigit()
+)
+async def admin_feedback_done(callback: CallbackQuery):
+    """Отмечает предложение обработанным и возвращает карточку."""
+    if not callback.data:
+        await callback.answer()
+        return
+    if not await _ensure_admin(callback):
+        return
+
+    feedback_id = page_from_callback(callback.data)
+    async with get_db_session() as db:
+        feedback = await FeedbackRepository.mark_processed(db, feedback_id)
+
+    if feedback is None:
+        await callback.answer("Предложение не найдено", show_alert=True)
+        return
+
+    if await _render_admin_feedback_card(callback, feedback_id):
+        await callback.answer("✅ Отмечено обработанным")

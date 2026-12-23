@@ -1,11 +1,22 @@
 from aiogram import Router
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from services.bot.keyboards import get_back_kb
 from services.bot.utils.navigation import show_screen
 
 router = Router()
+
+
+def _help_nav_kb(
+    section_callback: str, section_label: str
+) -> InlineKeyboardMarkup:
+    """Возврат в раздел продукта плюс остальные темы инструкций."""
+    kb = InlineKeyboardBuilder()
+    kb.button(text="📖 Другие инструкции", callback_data="instructions")
+    kb.button(text=f"🔙 {section_label}", callback_data=section_callback)
+    kb.adjust(1)
+    return kb.as_markup()
 
 
 @router.callback_query(lambda c: c.data == "instructions")
@@ -60,7 +71,7 @@ async def help_vless(callback: CallbackQuery):
         "<a href=\"https://github.com/MatsuriDayo/nekoray\">Nekoray</a>, "
         "<a href=\"https://hiddify.com\">Hiddify</a>"
     )
-    await show_screen(callback, text, get_back_kb("instructions"))
+    await show_screen(callback, text, _help_nav_kb("vless", "К NuxVLESS"))
     await callback.answer()
 
 
@@ -92,7 +103,7 @@ async def help_guard(callback: CallbackQuery):
         "<a href=\"https://amnezia.org\">amnezia.org</a> — приложение и "
         "документация"
     )
-    await show_screen(callback, text, get_back_kb("instructions"))
+    await show_screen(callback, text, _help_nav_kb("wg", "К NuxGuard"))
     await callback.answer()
 
 

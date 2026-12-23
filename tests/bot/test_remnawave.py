@@ -54,7 +54,13 @@ def _service(service_id: int, **kwargs) -> SimpleNamespace:
 
 
 def test_vless_options_keyboard_has_create_list_and_back():
-    assert {"vless_create", "vless_list", "back_to_menu"} == _callbacks(get_vless_options())
+    assert {
+        "vless_create",
+        "vless_list",
+        "help_vless",
+        "tariffs",
+        "back_to_menu",
+    } == _callbacks(get_vless_options())
 
 
 async def test_create_vless_creates_and_shows_detail(mocker):
