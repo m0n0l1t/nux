@@ -14,6 +14,8 @@ let usersOffset = 0;
 let usersTotal = 0;
 let servicesOffset = 0;
 let servicesTotal = 0;
+// Список внешних подписок грузится по кнопке (ходит в Amnesia/Remnawave)
+let externalLoaded = false;
 
 function $(id) {
     return document.getElementById(id);
@@ -131,11 +133,16 @@ function logout() {
     usersTotal = 0;
     servicesOffset = 0;
     servicesTotal = 0;
+    externalLoaded = false;
 
     $('adminKeyInput').value = '';
     $('userSearch').value = '';
     $('serviceSearch').value = '';
     $('serviceType').value = '';
+    $('externalType').value = '';
+    externalLoaded = false;
+    $('externalWrap').replaceChildren();
+    $('externalInfo').textContent = '';
     $('dashboard').classList.add('hidden');
     $('refreshBtn').classList.add('hidden');
     $('logoutBtn').classList.add('hidden');
@@ -159,7 +166,10 @@ async function refreshAll() {
     const stats = await adminApi('/admin/stats');
     renderStats(stats);
     renderServers(stats.servers);
-    await Promise.all([loadServices(), loadUsers(), loadNotices()]);
+    const tasks = [loadServices(), loadUsers(), loadNotices()];
+    // Внешние подписки читаются из панелей — обновляем, только если их уже показали
+    if (externalLoaded) tasks.push(loadExternal());
+    await Promise.all(tasks);
 }
 
 async function refresh() {
@@ -464,6 +474,122 @@ function servicesNextPage() {
     loadServices();
 }
 
+// ========== Внешние подписки ==========
+
+function renderExternal(services, warnings) {
+    const rows = services.map(item => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = 'Логин или Telegram ID';
+
+        const linkBtn = document.createElement('button');
+        linkBtn.className = 'btn-small';
+        linkBtn.textContent = '🔗 Привязать';
+        linkBtn.onclick = () => linkExternal(item, input, linkBtn);
+
+        const action = document.createElement('div');
+        action.className = 'external-link-row';
+        action.append(input, linkBtn);
+
+        return [
+            serviceTypeLabel(item.service_type),
+            item.name,
+            item.server || '—',
+            formatDate(item.expiration_date),
+            item.is_active ? '✅ активна' : '⏸ выключена',
+            item.details || '—',
+            action,
+        ];
+    });
+
+    const children = [
+        makeTable(
+            ['Тип', 'Название', 'Сервер', 'Действует до', 'Статус', 'Детали', 'Привязать к'],
+            rows,
+            'Непривязанных подписок не найдено',
+        ),
+    ];
+
+    if (warnings && warnings.length) {
+        const warn = document.createElement('p');
+        warn.className = 'hint';
+        warn.textContent = `⚠️ Не удалось проверить: ${warnings.join(', ')}`;
+        children.push(warn);
+    }
+
+    $('externalWrap').replaceChildren(...children);
+    $('externalInfo').textContent = services.length
+        ? `Найдено непривязанных: ${services.length}`
+        : '';
+}
+
+async function loadExternal() {
+    setBusy('loadExternalBtn', true);
+    clearError('dashboardError');
+
+    const params = new URLSearchParams();
+    const type = $('externalType').value;
+    if (type) params.set('service_type', type);
+
+    try {
+        const data = await adminApi(`/admin/external?${params.toString()}`);
+        externalLoaded = true;
+        renderExternal(data.services, data.warnings);
+    } catch (err) {
+        handleApiError(err);
+    } finally {
+        setBusy('loadExternalBtn', false);
+    }
+}
+
+async function linkExternal(item, input, button) {
+    const query = input.value.trim();
+    if (!query) {
+        input.focus();
+        showError('dashboardError', 'Укажите логин или Telegram ID пользователя');
+        return;
+    }
+
+    const confirmed = confirm(
+        `Привязать «${item.name}» к пользователю ${query}?\n\n` +
+        'Услуга появится в его кабинете и в боте.',
+    );
+    if (!confirmed) return;
+
+    button.disabled = true;
+    clearError('dashboardError');
+    try {
+        const service = await adminApi('/admin/external/link', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                service_type: item.service_type,
+                external_id: item.external_id,
+                name: item.name,
+                server_ip: item.server,
+                link: item.link,
+                expiration_date: item.expiration_date,
+                is_active: item.is_active,
+                user: query,
+            }),
+        });
+
+        // Привязанный ресурс ушёл из внешнего списка — обновляем оба раздела
+        await loadServices();
+        await loadExternal();
+        const owner = service.username || service.telegram_id || query;
+        $('externalInfo').textContent = `«${service.name}» привязана к ${owner}`;
+    } catch (err) {
+        if (err.status === 403) {
+            handleApiError(err);
+        } else {
+            showError('dashboardError', err.message);
+        }
+    } finally {
+        button.disabled = false;
+    }
+}
+
 // ========== Пользователи ==========
 
 async function loadUsers() {
@@ -609,6 +735,10 @@ $('serviceType').onchange = searchServices;
 $('servicesPrevBtn').onclick = servicesPrevPage;
 $('servicesNextBtn').onclick = servicesNextPage;
 $('sendNoticeBtn').onclick = sendNotice;
+$('loadExternalBtn').onclick = loadExternal;
+$('externalType').onchange = () => {
+    if (externalLoaded) loadExternal();
+};
 
 $('userSearch').onkeydown = (event) => {
     if (event.key === 'Enter') searchUsers();

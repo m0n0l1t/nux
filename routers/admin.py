@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -9,10 +10,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import get_admin_user
-from core.config import ADMIN_UUID
+from core.config import ADMIN_UUID, REMNAWAVE_BASE_URL
 from core.logger import logger
 from core.schemas import (
     AdminCreateUserRequest,
+    AdminExternalLinkRequest,
+    AdminExternalServiceItem,
+    AdminExternalServicesResponse,
     AdminInviteCreateRequest,
     AdminKeyResponse,
     AdminServiceItem,
@@ -38,10 +42,12 @@ from db.repositories import (
     AdminStatsRepository,
     InviteRepository,
     NotificationRepository,
+    RemnawaveRepository,
     ServerRepository,
     ServiceManager,
     ServiceRepository,
     UserRepository,
+    WireGuardRepository,
 )
 from services.bot.broadcast import broadcast_notification
 from services.bot.runtime import get_bot
@@ -84,6 +90,51 @@ def _server_response(server, active_services: int = 0) -> ServerResponse:
         api_url=server.api_url,
         endpoint_host=server.endpoint_host,
         endpoint_port=server.endpoint_port,
+    )
+
+
+def _to_naive_utc(value: datetime | None) -> datetime | None:
+    """Приводит дату из запроса к naive UTC — так даты хранятся в моделях."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+async def _find_admin_user(db: AsyncSession, query: str) -> User | None:
+    """Пользователь по логину, Telegram ID или внутреннему id.
+
+    Так же ищет админский раздел бота: число сначала считаем Telegram ID,
+    а если такого нет — внутренним id аккаунта.
+    """
+    query = query.strip().lstrip("@")
+    if not query:
+        return None
+    if query.isdigit():
+        number = int(query)
+        user = await UserRepository.get_by_telegram_id(db, number)
+        if user is not None:
+            return user
+        return await UserRepository.get_by_id(db, number)
+    return await UserRepository.get_by_username(db, query)
+
+
+def _service_item_response(service, user) -> AdminServiceItem:
+    """Ответ по услуге в том же формате, что и в списке услуг админки."""
+    return AdminServiceItem(
+        id=service.id,
+        user_id=service.user_id,
+        username=user.username,
+        telegram_id=user.telegram_id,
+        service_type=service.service_type,
+        name=service.name,
+        expiration_date=service.expiration_date,
+        days_left=(
+            days_left(service.expiration_date) if service.expiration_date else 0
+        ),
+        is_active=service.is_active,
+        server_ip=service.server_ip,
     )
 
 
@@ -254,6 +305,152 @@ async def admin_delete_service(
         "Администратор удалил услугу %s (%s)", service_id, service.service_type
     )
     return {"ok": True}
+
+
+@router.get("/external", response_model=AdminExternalServicesResponse)
+async def admin_list_external(
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    service_type: str | None = Query(
+        None, max_length=50, description="wireguard или remnawave; пусто — оба"
+    ),
+):
+    """Конфиги и подписки, которые есть в Amnesia/Remnawave, но не в базе Nux.
+
+    По этому списку админ привязывает уже существующие конфиги к пользователям
+    сайта, не создавая дубли в панелях. Сбой внешнего сервиса не ломает ответ:
+    ресурсы другого сервиса всё равно показываются, а имя недоступного попадает
+    в `warnings`.
+    """
+    _check_admin(x_admin_uuid)
+
+    wanted = {service_type} if service_type else {"wireguard", "remnawave"}
+    services: list[AdminExternalServiceItem] = []
+    warnings: list[str] = []
+
+    if "wireguard" in wanted:
+        try:
+            orphans, unreachable = await WireGuardRepository.list_external_clients(db)
+        except Exception:  # noqa: BLE001 — недоступность Amnesia не должна ломать список
+            logger.exception("Не удалось получить бесхозные конфиги Amnesia")
+            warnings.append("Amnesia")
+        else:
+            for item in orphans:
+                expires_at = item.get("expires_at")
+                services.append(
+                    AdminExternalServiceItem(
+                        service_type="wireguard",
+                        external_id=item["client_id"],
+                        name=item["name"],
+                        server=item.get("server_ip"),
+                        link=None,
+                        expiration_date=(
+                            datetime.fromtimestamp(expires_at, UTC).replace(tzinfo=None)
+                            if expires_at
+                            else None
+                        ),
+                        is_active=item.get("status") == "active",
+                        details=(
+                            f"Протокол: {item.get('protocol') or '—'}; "
+                            f"адреса: {item.get('allowed_ips') or '—'}"
+                        ),
+                    )
+                )
+            warnings.extend(f"сервер {ip}" for ip in unreachable)
+
+    if "remnawave" in wanted:
+        try:
+            external_users = await RemnawaveRepository.list_external_users(db)
+        except Exception:  # noqa: BLE001 — панель Remnawave может быть недоступна
+            logger.exception("Не удалось получить бесхозные подписки Remnawave")
+            warnings.append("Remnawave")
+        else:
+            for user in external_users:
+                services.append(
+                    AdminExternalServiceItem(
+                        service_type="remnawave",
+                        external_id=user["external_id"],
+                        name=user["name"],
+                        server=REMNAWAVE_BASE_URL,
+                        link=user.get("link"),
+                        expiration_date=user.get("expiration_date"),
+                        is_active=user.get("is_active", True),
+                        details=f"Статус в панели: {user.get('status') or '—'}",
+                    )
+                )
+
+    services.sort(key=lambda item: (item.service_type, item.name.lower()))
+    return AdminExternalServicesResponse(
+        total=len(services), services=services, warnings=warnings
+    )
+
+
+@router.post("/external/link", response_model=AdminServiceItem)
+async def admin_link_external(
+    request: AdminExternalLinkRequest,
+    x_admin_uuid: Annotated[str, Header(alias="X-Admin-UUID")],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Привязывает существующий внешний конфиг/подписку к пользователю сайта.
+
+    Во внешней панели ничего не создаётся: `external_id` связывает уже
+    существующий ресурс с аккаунтом. Повторная привязка того же ресурса
+    запрещена (409), иначе в базе появились бы дубли.
+    """
+    _check_admin(x_admin_uuid)
+
+    if request.service_type not in ("wireguard", "remnawave"):
+        raise HTTPException(400, "Неизвестный тип услуги")
+
+    user = await _find_admin_user(db, request.user)
+    if user is None:
+        raise HTTPException(404, "Пользователь не найден")
+
+    existing = await ServiceRepository.get_by_external_id(
+        db, request.service_type, request.external_id
+    )
+    if existing is not None:
+        raise HTTPException(409, "Этот конфиг уже привязан к пользователю")
+
+    expiration = _to_naive_utc(request.expiration_date)
+    # Колонка services.name — 100 символов: длинное имя клиента Amnesia обрезаем,
+    # а не отвечаем 422 — привязать конфиг важнее точного совпадения названия.
+    name = (request.name.strip() or request.external_id)[:100]
+
+    if request.service_type == "wireguard":
+        if not request.server_ip:
+            raise HTTPException(400, "Не указан сервер конфига")
+        service = await WireGuardRepository.attach_external_client(
+            db,
+            user.id,
+            name=name,
+            client_id=request.external_id,
+            server_ip=request.server_ip,
+            expires_at=(
+                int(expiration.replace(tzinfo=UTC).timestamp())
+                if expiration
+                else None
+            ),
+            is_active=request.is_active,
+        )
+    else:
+        service = await RemnawaveRepository.attach_external_user(
+            db,
+            user.id,
+            name=name,
+            panel_user_id=request.external_id,
+            link=request.link,
+            expires_at=expiration,
+            is_active=request.is_active,
+        )
+
+    logger.info(
+        "Администратор привязал %s %s к пользователю %s",
+        request.service_type,
+        request.external_id,
+        user.id,
+    )
+    return _service_item_response(service, user)
 
 
 @router.get("/notifications", response_model=NotificationListResponse)

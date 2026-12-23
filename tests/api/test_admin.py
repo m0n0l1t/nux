@@ -8,10 +8,12 @@ from unittest.mock import AsyncMock
 from db.repositories import (
     AdminStatsRepository,
     InviteRepository,
+    RemnawaveRepository,
     ServerRepository,
     ServiceManager,
     ServiceRepository,
     UserRepository,
+    WireGuardRepository,
 )
 
 INVITE_BODY = {"expires_at": None, "x_admin_uuid": "test-admin-uuid"}
@@ -255,6 +257,9 @@ async def test_admin_page_serves_html(client):
     assert ".admin-container" in inside_style
     # Раздел объявлений: форма отправки есть на странице
     assert "noticeText" in response.text
+    # Раздел внешних подписок: фильтр и кнопка загрузки, скрипт ходит на /admin/external
+    assert "externalType" in response.text
+    assert "/admin/external/link" in response.text
     # Переключатель темы: скрипт общий, кнопка на странице
     assert "data-theme-toggle" in response.text
     assert "/static/theme.js" in response.text
@@ -507,3 +512,265 @@ async def test_admin_delete_service_external_error(client, mocker, admin_headers
 
     assert response.status_code == 502
     assert "внешнего сервиса" in response.json()["detail"]
+
+
+# ---- Внешние подписки: список и привязка ----
+
+
+async def test_admin_external_requires_valid_uuid(client):
+    response = await client.get("/admin/external", headers={"X-Admin-UUID": "wrong"})
+
+    assert response.status_code == 403
+
+
+async def test_admin_external_combines_sources(client, mocker, admin_headers):
+    mocker.patch.object(
+        WireGuardRepository,
+        "list_external_clients",
+        AsyncMock(
+            return_value=(
+                [
+                    {
+                        "kind": "wireguard",
+                        "name": "Хитрый Барсук",
+                        "client_id": "peer-1",
+                        "server_ip": "10.0.0.1",
+                        "protocol": "amneziawg3",
+                        "status": "active",
+                        "allowed_ips": "10.8.0.2",
+                        "expires_at": 1893456000,
+                    }
+                ],
+                ["10.0.0.9"],
+            )
+        ),
+    )
+    mocker.patch.object(
+        RemnawaveRepository,
+        "list_external_users",
+        AsyncMock(
+            return_value=[
+                {
+                    "external_id": "42",
+                    "name": "nux-42-abcd",
+                    "link": "https://sub.test/abcd",
+                    "expiration_date": datetime(2026, 1, 1, 12, 0, 0),
+                    "is_active": True,
+                    "status": "ACTIVE",
+                }
+            ]
+        ),
+    )
+
+    response = await client.get("/admin/external", headers=admin_headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2
+    assert {item["service_type"] for item in body["services"]} == {
+        "wireguard",
+        "remnawave",
+    }
+    # Недоступный сервер попал в подсказки, а не сломал ответ
+    assert body["warnings"] == ["сервер 10.0.0.9"]
+
+    wg_item = next(
+        item for item in body["services"] if item["service_type"] == "wireguard"
+    )
+    assert wg_item["external_id"] == "peer-1"
+    assert wg_item["server"] == "10.0.0.1"
+    assert wg_item["expiration_date"] == "2030-01-01T00:00:00"
+
+    rw_item = next(
+        item for item in body["services"] if item["service_type"] == "remnawave"
+    )
+    assert rw_item["link"] == "https://sub.test/abcd"
+
+
+async def test_admin_external_survives_unreachable_panel(client, mocker, admin_headers):
+    mocker.patch.object(
+        WireGuardRepository,
+        "list_external_clients",
+        AsyncMock(side_effect=RuntimeError("Amnesia недоступна")),
+    )
+    mocker.patch.object(
+        RemnawaveRepository,
+        "list_external_users",
+        AsyncMock(return_value=[]),
+    )
+
+    response = await client.get("/admin/external", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert response.json()["services"] == []
+    assert response.json()["warnings"] == ["Amnesia"]
+
+
+async def test_admin_link_wireguard_orphan(client, mocker, admin_headers):
+    user = SimpleNamespace(id=5, username="pistachio", telegram_id=123456)
+    mocker.patch.object(
+        UserRepository, "get_by_telegram_id", AsyncMock(return_value=user)
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    attach = AsyncMock(
+        return_value=SimpleNamespace(
+            id=21,
+            user_id=5,
+            service_type="wireguard",
+            name="Хитрый Барсук",
+            expiration_date=datetime(2026, 1, 1),
+            is_active=True,
+            server_ip="10.0.0.1",
+        )
+    )
+    mocker.patch.object(WireGuardRepository, "attach_external_client", attach)
+
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "wireguard",
+            "external_id": "peer-1",
+            "name": "Хитрый Барсук",
+            "server_ip": "10.0.0.1",
+            "user": "123456",
+            "expiration_date": "2026-01-01T00:00:00",
+            "is_active": True,
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == 21
+    assert body["username"] == "pistachio"
+    assert attach.await_args is not None
+    assert attach.await_args.args[1] == 5
+    assert attach.await_args.kwargs["client_id"] == "peer-1"
+    assert attach.await_args.kwargs["server_ip"] == "10.0.0.1"
+
+
+async def test_admin_link_remnawave_orphan(client, mocker, admin_headers):
+    user = SimpleNamespace(id=7, username="walnut", telegram_id=None)
+    mocker.patch.object(
+        UserRepository, "get_by_username", AsyncMock(return_value=user)
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+    attach = AsyncMock(
+        return_value=SimpleNamespace(
+            id=22,
+            user_id=7,
+            service_type="remnawave",
+            name="nux-7-abcd",
+            expiration_date=datetime(2026, 2, 1),
+            is_active=True,
+            server_ip="https://panel.test",
+        )
+    )
+    mocker.patch.object(RemnawaveRepository, "attach_external_user", attach)
+
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "remnawave",
+            "external_id": "42",
+            "name": "nux-7-abcd",
+            "link": "https://sub.test/abcd",
+            "user": "@walnut",
+            "expiration_date": "2026-02-01T00:00:00",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == 22
+    assert attach.await_args is not None
+    assert attach.await_args.args[1] == 7
+    assert attach.await_args.kwargs["panel_user_id"] == "42"
+    assert attach.await_args.kwargs["link"] == "https://sub.test/abcd"
+
+
+async def test_admin_link_unknown_user(client, mocker, admin_headers):
+    mocker.patch.object(UserRepository, "get_by_username", AsyncMock(return_value=None))
+
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "remnawave",
+            "external_id": "42",
+            "name": "nux-42-abcd",
+            "user": "ghost",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Пользователь не найден"
+
+
+async def test_admin_link_rejects_duplicate(client, mocker, admin_headers):
+    mocker.patch.object(
+        UserRepository,
+        "get_by_username",
+        AsyncMock(return_value=SimpleNamespace(id=7, username="walnut")),
+    )
+    mocker.patch.object(
+        ServiceRepository,
+        "get_by_external_id",
+        AsyncMock(return_value=SimpleNamespace(id=1, user_id=2)),
+    )
+
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "remnawave",
+            "external_id": "42",
+            "name": "nux-42-abcd",
+            "user": "walnut",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 409
+
+
+async def test_admin_link_rejects_unknown_type(client, admin_headers):
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "proxy",
+            "external_id": "42",
+            "name": "x",
+            "user": "walnut",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 400
+
+
+async def test_admin_link_wireguard_requires_server(client, mocker, admin_headers):
+    mocker.patch.object(
+        UserRepository,
+        "get_by_username",
+        AsyncMock(return_value=SimpleNamespace(id=7, username="walnut")),
+    )
+    mocker.patch.object(
+        ServiceRepository, "get_by_external_id", AsyncMock(return_value=None)
+    )
+
+    response = await client.post(
+        "/admin/external/link",
+        json={
+            "service_type": "wireguard",
+            "external_id": "peer-1",
+            "name": "Хитрый Барсук",
+            "user": "walnut",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 400

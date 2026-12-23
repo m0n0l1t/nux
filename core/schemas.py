@@ -258,6 +258,42 @@ class AdminServicesResponse(BaseModel):
     services: list[AdminServiceItem]
 
 
+class AdminExternalServiceItem(BaseModel):
+    """Конфиг или подписка во внешнем сервисе без записи в базе Nux."""
+
+    service_type: str = Field(..., description="wireguard (Компьютер) или remnawave (Мобильный)")
+    external_id: str = Field(..., description="ID клиента в Amnesia или пользователя в Remnawave")
+    name: str
+    server: str | None = Field(None, description="IP-сервер Amnesia или адрес панели Remnawave")
+    link: str | None = Field(None, description="Ссылка подписки (Remnawave); у Amnesia её нет")
+    expiration_date: datetime | None = None
+    is_active: bool = True
+    details: str | None = Field(None, description="Протокол и адреса (Amnesia) или статус (Remnawave)")
+
+
+class AdminExternalServicesResponse(BaseModel):
+    total: int
+    services: list[AdminExternalServiceItem]
+    warnings: list[str] = Field(
+        default_factory=list, description="Что не удалось проверить (сервер или панель)"
+    )
+
+
+class AdminExternalLinkRequest(BaseModel):
+    """Привязка существующего внешнего конфига/подписки к пользователю сайта."""
+
+    service_type: str = Field(..., description="wireguard или remnawave")
+    external_id: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(..., min_length=1, max_length=255)
+    user: str = Field(
+        ..., min_length=1, max_length=100, description="Логин, Telegram ID или id пользователя"
+    )
+    server_ip: str | None = Field(None, max_length=255, description="IP сервера Amnesia")
+    link: str | None = Field(None, max_length=2000, description="Ссылка подписки Remnawave")
+    expiration_date: datetime | None = None
+    is_active: bool = True
+
+
 # ---- Notification Schemas ----
 class NotificationCreateRequest(BaseModel):
     """Объявление, которое админ пишет в админке сайта."""

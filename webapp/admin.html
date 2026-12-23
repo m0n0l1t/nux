@@ -77,6 +77,25 @@
         <h3>Серверы</h3>
         <div id="serversWrap" class="table-wrap"></div>
 
+        <h3>Внешние подписки</h3>
+        <p class="hint">
+            Конфиги Amnesia и подписки Remnawave, на которые нет записи в базе.
+            Привяжите их к пользователю: услуга сразу появится в его кабинете и
+            в боте, а во внешней панели ничего создаваться не будет.
+        </p>
+        <div class="users-controls">
+            <select id="externalType">
+                <option value="">Все типы</option>
+                <option value="wireguard">Компьютер</option>
+                <option value="remnawave">Мобильный</option>
+            </select>
+            <button id="loadExternalBtn" class="btn-small">🔄 Загрузить</button>
+        </div>
+        <div id="externalWrap" class="table-wrap"></div>
+        <div class="pager">
+            <span id="externalInfo" class="hint"></span>
+        </div>
+
         <h3>Пользователи</h3>
         <div class="users-controls">
             <input type="text" id="userSearch" placeholder="Поиск: логин, инвайт или Telegram ID">

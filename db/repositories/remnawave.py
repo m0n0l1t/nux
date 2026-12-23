@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 import httpx
 from remnawave import RemnawaveSDK
 from remnawave.models import CreateUserRequestDto
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import REMNAWAVE_API, REMNAWAVE_BASE_URL, REMNAWAVE_SUB_URL, SQUAD
@@ -26,6 +27,45 @@ def _panel_client() -> httpx.AsyncClient:
     """
     sdk = RemnawaveSDK(base_url=REMNAWAVE_BASE_URL, token=REMNAWAVE_API)
     return sdk.users.client
+
+
+def _subscription_link(user: dict) -> str | None:
+    """Ссылка подписки пользователя панели.
+
+    Панель отдаёт `subscriptionUrl`; если его нет, собираем ссылку из
+    `shortUuid` так же, как при создании подписки (`/users` → shortUuid).
+    """
+    url = user.get("subscriptionUrl")
+    if url:
+        return str(url)
+    short_uuid = user.get("shortUuid")
+    if short_uuid and REMNAWAVE_SUB_URL:
+        return f"{REMNAWAVE_SUB_URL}{short_uuid}"
+    return None
+
+
+def _panel_datetime(value) -> datetime | None:
+    """Дата из ответа Remnawave → naive UTC (так даты хранятся в моделях)."""
+    if not value:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def _panel_user_active(user: dict) -> bool:
+    """Активен ли пользователь панели: по `status`, иначе по флагу `isActive`."""
+    status = str(user.get("status") or "").upper()
+    if status:
+        return status == "ACTIVE"
+    return bool(user.get("isActive", True))
 
 
 class RemnawaveRepository:
@@ -113,6 +153,114 @@ class RemnawaveRepository:
             expiration_days=expiration_days,
             display_name=display_name or generate_unique_config_name(existing),
         )
+
+    @staticmethod
+    async def attach_external_user(
+        db: AsyncSession,
+        user_id: int,
+        *,
+        name: str,
+        panel_user_id: str,
+        link: str | None = None,
+        expires_at: datetime | None = None,
+        is_active: bool = True,
+    ) -> Service:
+        """Привязывает существующего пользователя Remnawave к аккаунту Nux.
+
+        В панели ничего не создаётся: `external_id` хранит id пользователя
+        панели, по нему подписка удаляется. Название (`name`) — техническое имя
+        панели, чтобы админ узнавал подписку.
+        """
+        expiration = expires_at or (datetime.now(UTC) + timedelta(days=30))
+        if expiration.tzinfo is not None:
+            expiration = expiration.astimezone(UTC).replace(tzinfo=None)
+        return await ServiceRepository.create(
+            db,
+            user_id=user_id,
+            service_type="remnawave",
+            name=name,
+            link=link,
+            external_id=str(panel_user_id),
+            server_ip=REMNAWAVE_BASE_URL,
+            expiration_date=expiration,
+            is_active=is_active,
+        )
+
+    @staticmethod
+    async def list_external_users(db: AsyncSession) -> list[dict]:
+        """Пользователи Remnawave, на которых не ссылается ни один сервис в БД.
+
+        Панель отдаёт пользователей страницами (`GET /users?start=&size=`);
+        ответ разбираем как сырой JSON: `UserResponseDto` из SDK не подходит,
+        в API 3.x у пользователя `id`, а не `uuid` (см. `_panel_client`).
+        """
+        known = set(
+            (
+                await db.execute(
+                    select(Service.external_id).where(
+                        Service.service_type == "remnawave",
+                        Service.external_id.is_not(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        external: list[dict] = []
+        client = _panel_client()
+        try:
+            start = 0
+            size = 100
+            while True:
+                response = await client.get(
+                    "/users", params={"size": size, "start": start}
+                )
+                response.raise_for_status()
+                body = response.json()
+                # Панель оборачивает объект в {"response": {...}}.
+                payload = (
+                    body.get("response", body) if isinstance(body, dict) else body
+                )
+                page = payload.get("users") if isinstance(payload, dict) else None
+                total = payload.get("total", 0) if isinstance(payload, dict) else 0
+                if not isinstance(page, list):
+                    keys = (
+                        sorted(payload)
+                        if isinstance(payload, dict)
+                        else type(payload).__name__
+                    )
+                    raise RuntimeError(
+                        "Неожиданный ответ Remnawave при списке пользователей "
+                        f"(поля: {keys})"
+                    )
+
+                for user in page:
+                    if not isinstance(user, dict):
+                        continue
+                    panel_user_id = user.get("id")
+                    if panel_user_id is None or str(panel_user_id) in known:
+                        continue
+                    external.append(
+                        {
+                            "external_id": str(panel_user_id),
+                            "name": user.get("username") or f"id {panel_user_id}",
+                            "link": _subscription_link(user),
+                            "expiration_date": _panel_datetime(
+                                user.get("expireAt")
+                            ),
+                            "is_active": _panel_user_active(user),
+                            "status": user.get("status"),
+                        }
+                    )
+
+                start += len(page)
+                if not page or start >= int(total or 0):
+                    break
+        finally:
+            await client.aclose()
+
+        return external
 
     @staticmethod
     async def delete(db: AsyncSession, service: Service):

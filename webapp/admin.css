@@ -130,6 +130,30 @@ button.btn-danger:disabled {
     opacity: 0.5;
 }
 
+/* Привязка внешнего конфига к пользователю */
+.external-link-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.external-link-row input {
+    min-width: 170px;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    background: var(--input-bg);
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: var(--text);
+}
+
+.external-link-row input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
 .pager {
     display: flex;
     align-items: center;

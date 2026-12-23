@@ -25,6 +25,23 @@ class ServiceRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
+    async def get_by_external_id(
+        db: AsyncSession, service_type: str, external_id: str
+    ) -> Service | None:
+        """Сервис по его id во внешней системе.
+
+        Нужен при привязке уже существующих конфигов: один и тот же клиент
+        Amnesia или пользователь Remnawave не должен попасть в базу дважды.
+        """
+        result = await db.execute(
+            select(Service).where(
+                Service.service_type == service_type,
+                Service.external_id == external_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
     async def get_by_user(db: AsyncSession, user_id: int) -> list[Service]:
         result = await db.execute(
             select(Service)
